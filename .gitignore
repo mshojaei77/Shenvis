@@ -1,0 +1,26 @@
+# Node / pnpm
+node_modules/
+dist/
+*.local
+
+# Rust / Cargo
+target/
+src-tauri/target/
+
+# Logs
+*.log
+logs/
+
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Vox local data (never commit user data)
+*.db
+*.db-wal
+*.db-shm
+app-data/
