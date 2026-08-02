@@ -4,19 +4,35 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Shenvis ASR: engine trait, capability flags, Shenava fbank frontend, Vosk adapter, model metadata with licences"
+description = "Shenvis ASR: engine trait, capability flags, Shenava ONNX adapter, Vosk adapter, model metadata with licences"
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+dirs = "5"
+half = "2"
 realfft = "3.5"
 
 [features]
 default = []
 # Links libvosk (vosk-api). Build with: cargo build --features shenvis-asr/vosk
 vosk = ["dep:vosk"]
+# Links ONNX Runtime (statically, CPU only) for the Shenava adapter.
+# The fbank / CTC / model-layout code compiles without this feature so their
+# golden-parity tests run in normal CI.
+shenava = ["dep:ort"]
 
 [dependencies.vosk]
 version = "0.1"
 optional = true
+
+# ort 2.0.0-rc.10 wraps ONNX Runtime 1.22 with statically linked CPU binaries.
+# Pinned exactly: rc-to-rc API churn is real, and the golden transcripts are
+# validated against this build. GPU execution providers need separately shipped
+# provider libraries, so the first implementation stays CPU-only.
+[dependencies.ort]
+version = "=2.0.0-rc.10"
+optional = true
+default-features = false
+features = ["std", "download-binaries", "half"]

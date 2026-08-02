@@ -4,13 +4,34 @@
 //! `processed_signal [1, 80, 2005]` float16 — a **log-mel block, not audio** —
 //! so an external NeMo-compatible filterbank frontend is mandatory.
 //!
-//! | module  | feature | role                                           |
-//! |---------|---------|------------------------------------------------|
-//! | `fbank` | always  | log-mel frontend the `full_io` exports require |
+//! Module layout mirrors the pipeline, and only the ONNX pieces need the
+//! `shenava` feature (which links ONNX Runtime):
 //!
-//! Keeping the frontend feature-free means its golden-parity test runs in normal
-//! CI without downloading a 60–230 MB model.
+//! | module    | feature   | role                                           |
+//! |-----------|-----------|------------------------------------------------|
+//! | `fbank`   | always    | log-mel frontend the `full_io` exports require |
+//! | `ctc`     | always    | vocabulary + greedy CTC decode                 |
+//! | `model`   | always    | model directory layout / discovery             |
+//! | `session` | `shenava` | ONNX Runtime session (CPU)                     |
+//! | `adapter` | `shenava` | `AsrEngine` implementation                     |
+//!
+//! Keeping fbank/CTC/layout feature-free means the parity and decoding tests
+//! run in normal CI without downloading a 60–230 MB model.
 
+pub mod ctc;
 pub mod fbank;
+pub mod model;
 
+#[cfg(feature = "shenava")]
+pub mod adapter;
+#[cfg(feature = "shenava")]
+pub mod session;
+
+pub use ctc::{greedy_argmax, Vocabulary};
 pub use fbank::{Fbank, Features, MelFilters, FIXED_FRAMES, MAX_INPUT_MS, MAX_SAMPLES, N_MELS};
+pub use model::{models_root, ModelLayout, PREFERRED_MODEL_IDS};
+
+#[cfg(feature = "shenava")]
+pub use adapter::ShenavaAdapter;
+#[cfg(feature = "shenava")]
+pub use session::ShenavaSession;

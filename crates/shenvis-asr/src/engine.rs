@@ -28,6 +28,16 @@ pub trait AsrEngine: Send {
     fn name(&self) -> &str;
     fn capabilities(&self) -> CapabilityFlags;
 
+    /// Hard limit on utterance length this engine can transcribe, if any.
+    ///
+    /// Fixed-input graphs (e.g. the Shenava `full_io` exports, whose 2005-frame
+    /// window at a 10 ms hop is ~20 s) must report their limit so the endpoint
+    /// caps utterances instead of feeding audio the engine will silently drop.
+    /// `None` means "no engine-imposed limit".
+    fn max_utterance_ms(&self) -> Option<u64> {
+        None
+    }
+
     fn start(&mut self) -> Result<(), AsrError>;
     /// Push mono 16 kHz f32 frames.
     fn push_audio(&mut self, frames: &[f32]) -> Result<(), AsrError>;
