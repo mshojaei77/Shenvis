@@ -1,8 +1,8 @@
 //! ONNX Runtime session wrapper for the Shenava `full_io` exports (TODO 95).
 //!
 //! Feature-gated behind `shenava` because it links ONNX Runtime. Everything
-//! else in this module tree (fbank, CTC, layout) is pure Rust and compiles in
-//! default CI.
+//! else in this module tree (fbank, CTC, layout, partial policy) is pure Rust
+//! and compiles in default CI.
 //!
 //! Graph contract (verified against the fp16 `full_io` exports):
 //!
@@ -19,7 +19,7 @@
 use std::path::Path;
 
 use half::f16;
-use ort::session::{builder::GraphOptimizationLevel, Session};
+use ort::session::{builder::GraphOptimizationLevel, RunOptions, Session};
 use ort::value::Tensor;
 
 use super::ctc::{greedy_argmax, Vocabulary};
@@ -49,6 +49,47 @@ pub struct Logits {
     pub values: Vec<f32>,
     pub steps: usize,
     pub classes: usize,
+}
+
+/// Trim the graph's outputs to the usable logits window.
+///
+/// Written as a macro rather than a function so it does not have to name
+/// `ort`'s lifetime-parametrised output type, which differs between rc builds.
+macro_rules! logits_from_outputs {
+    ($outputs:expr) => {{
+        let outputs = $outputs;
+        let (enc_shape, enc) = outputs["encoded_lengths"]
+            .try_extract_tensor::<i64>()
+            .map_err(|e| OnnxError::Graph(format!("encoded_lengths: {e}")))?;
+        if enc.is_empty() {
+            return Err(OnnxError::Graph(format!(
+                "encoded_lengths is empty (shape {:?})",
+                enc_shape.as_ref()
+            )));
+        }
+        let usable_steps = enc[0].max(0) as usize;
+
+        let (shape, logits) = outputs["logits"]
+            .try_extract_tensor::<f16>()
+            .map_err(|e| OnnxError::Graph(format!("logits: {e}")))?;
+        let dims = &**shape;
+        if dims.len() != 3 {
+            return Err(OnnxError::Graph(format!("logits rank {} != 3", dims.len())));
+        }
+        let steps_total = dims[1] as usize;
+        let classes = dims[2] as usize;
+        let steps = usable_steps.min(steps_total);
+
+        let mut values = Vec::with_capacity(steps * classes);
+        for v in &logits[..steps * classes] {
+            values.push(v.to_f32());
+        }
+        Logits {
+            values,
+            steps,
+            classes,
+        }
+    }};
 }
 
 /// A loaded Shenava CTC graph. Inference needs `&mut self`
@@ -85,12 +126,8 @@ impl ShenavaSession {
         self.intra_threads
     }
 
-    /// Run one utterance's features through the graph.
-    ///
-    /// Features are transposed to the model's mel-major `[1, 80, 2005]` layout
-    /// and cast to fp16 here; the returned logits are already trimmed to
-    /// `encoded_lengths` so callers cannot decode padding.
-    pub fn infer(&mut self, features: &Features) -> Result<Logits, OnnxError> {
+    /// Build the graph's two input tensors from a feature block.
+    fn inputs(features: &Features) -> Result<(Tensor<f16>, Tensor<i64>), OnnxError> {
         let channel_major = features.to_channel_major();
         let fp16: Vec<f16> = channel_major.iter().map(|v| f16::from_f32(*v)).collect();
         let signal = Tensor::from_array(([1usize, N_MELS, FIXED_FRAMES], fp16.into_boxed_slice()))?;
@@ -98,43 +135,42 @@ impl ShenavaSession {
             [1usize],
             vec![features.usable_frames as i64].into_boxed_slice(),
         ))?;
+        Ok((signal, length))
+    }
 
+    /// Run one utterance's features through the graph.
+    ///
+    /// Features are transposed to the model's mel-major `[1, 80, 2005]` layout
+    /// and cast to fp16 here; the returned logits are already trimmed to
+    /// `encoded_lengths` so callers cannot decode padding.
+    pub fn infer(&mut self, features: &Features) -> Result<Logits, OnnxError> {
+        let (signal, length) = Self::inputs(features)?;
         let outputs = self.session.run(ort::inputs![
             INPUT_SIGNAL => signal,
             INPUT_LENGTH => length,
         ])?;
+        Ok(logits_from_outputs!(&outputs))
+    }
 
-        let (enc_shape, enc) = outputs["encoded_lengths"]
-            .try_extract_tensor::<i64>()
-            .map_err(|e| OnnxError::Graph(format!("encoded_lengths: {e}")))?;
-        if enc.is_empty() {
-            return Err(OnnxError::Graph(format!(
-                "encoded_lengths is empty (shape {:?})",
-                enc_shape.as_ref()
-            )));
-        }
-        let usable_steps = enc[0].max(0) as usize;
-
-        let (shape, logits) = outputs["logits"]
-            .try_extract_tensor::<f16>()
-            .map_err(|e| OnnxError::Graph(format!("logits: {e}")))?;
-        let dims = &**shape;
-        if dims.len() != 3 {
-            return Err(OnnxError::Graph(format!("logits rank {} != 3", dims.len())));
-        }
-        let steps_total = dims[1] as usize;
-        let classes = dims[2] as usize;
-        let steps = usable_steps.min(steps_total);
-
-        let mut values = Vec::with_capacity(steps * classes);
-        for v in &logits[..steps * classes] {
-            values.push(v.to_f32());
-        }
-        Ok(Logits {
-            values,
-            steps,
-            classes,
-        })
+    /// Same as [`ShenavaSession::infer`], but under a [`RunOptions`] so another
+    /// thread can [`RunOptions::terminate`] the decode.
+    ///
+    /// A terminated run returns `Err(OnnxError::Runtime(..))`; callers treat
+    /// that as "no result", not as a user-visible failure.
+    pub fn infer_with(
+        &mut self,
+        features: &Features,
+        run_options: &RunOptions,
+    ) -> Result<Logits, OnnxError> {
+        let (signal, length) = Self::inputs(features)?;
+        let outputs = self.session.run_with_options(
+            ort::inputs![
+                INPUT_SIGNAL => signal,
+                INPUT_LENGTH => length,
+            ],
+            run_options,
+        )?;
+        Ok(logits_from_outputs!(&outputs))
     }
 
     /// Convenience: features → logits → greedy CTC → raw transcript.

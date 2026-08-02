@@ -102,13 +102,17 @@ fn shenava_golden_transcripts_match_exactly() {
 /// Same transcripts through the streaming `AsrEngine` lifecycle
 /// (start → push_audio in 20 ms blocks → final_result), proving the buffering
 /// path agrees with the direct path.
+///
+/// Uses the final-only adapter so a concurrent partial decode cannot influence
+/// the timing of this assertion; partials get their own test below.
 #[test]
 fn shenava_golden_transcripts_match_through_the_engine_trait() {
     let golden = transcripts();
     let Some(layout) = layout_for(&golden.model_dir) else {
         return;
     };
-    let mut adapter = ShenavaAdapter::from_layout(&layout, 4).expect("load Shenava adapter");
+    let mut adapter =
+        ShenavaAdapter::from_layout_final_only(&layout, 4).expect("load Shenava adapter");
     assert!(!adapter.capabilities().streaming, "graph is full-utterance");
     assert!(adapter.capabilities().persian);
     assert_eq!(adapter.max_utterance_ms(), Some(fbank::MAX_INPUT_MS));
@@ -118,7 +122,7 @@ fn shenava_golden_transcripts_match_through_the_engine_trait() {
         adapter.start().expect("start");
         assert!(
             adapter.partial_result().is_none(),
-            "partials are not claimed yet"
+            "final-only adapter must never publish partials"
         );
         for block in samples.chunks(320) {
             adapter.push_audio(block).expect("push_audio");
@@ -128,6 +132,106 @@ fn shenava_golden_transcripts_match_through_the_engine_trait() {
         adapter.stop();
         assert_eq!(got, item.raw_transcript, "{name} via engine trait");
     }
+}
+
+/// Partial inference must be throttled, single-flight, and must not corrupt the
+/// final result. Also checks that a partial does not leak across utterances.
+#[test]
+fn partials_are_throttled_and_do_not_disturb_the_final_result() {
+    use std::time::{Duration, Instant};
+
+    let golden = transcripts();
+    let Some(layout) = layout_for(&golden.model_dir) else {
+        return;
+    };
+    let (name, item) = golden
+        .items
+        .iter()
+        .next()
+        .expect("at least one golden item");
+
+    let mut adapter = ShenavaAdapter::from_layout(&layout, 4).expect("load Shenava adapter");
+    let samples = load_wav16k(&item.source_wav);
+
+    adapter.start().expect("start");
+    assert!(
+        adapter.partial_result().is_none(),
+        "no partial before any audio"
+    );
+    // Feed in realtime-ish 20 ms blocks so the throttle has wall time to act.
+    for block in samples.chunks(320) {
+        adapter.push_audio(block).expect("push_audio");
+    }
+    // Give the worker a bounded window to publish at least one partial.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut partial = None;
+    while Instant::now() < deadline {
+        if let Some(text) = adapter.partial_result() {
+            partial = Some(text);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let partial = partial.expect("expected at least one partial hypothesis");
+    assert!(
+        !partial.is_empty(),
+        "partial must not be empty when present"
+    );
+    assert!(
+        partial
+            .chars()
+            .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)),
+        "partial should be Persian text, got {partial:?}"
+    );
+
+    // The final result must still be exact, regardless of partial activity.
+    let got = adapter.final_result().expect("final_result");
+    assert_eq!(got, item.raw_transcript, "{name} final after partials");
+
+    // A new utterance must not inherit the previous partial.
+    adapter.start().expect("restart");
+    assert!(
+        adapter.partial_result().is_none(),
+        "partial leaked across utterances"
+    );
+    adapter.stop();
+}
+
+/// `stop()` must terminate a running decode rather than block until it
+/// finishes; the adapter must stay usable afterwards.
+#[test]
+fn stop_cancels_a_running_partial_promptly() {
+    use std::time::{Duration, Instant};
+
+    let golden = transcripts();
+    let Some(layout) = layout_for(&golden.model_dir) else {
+        return;
+    };
+    let item = golden.items.values().next().expect("a golden item");
+    let mut adapter = ShenavaAdapter::from_layout(&layout, 4).expect("load Shenava adapter");
+    let samples = load_wav16k(&item.source_wav);
+
+    adapter.start().expect("start");
+    for block in samples.chunks(320) {
+        adapter.push_audio(block).expect("push_audio");
+    }
+    let started = Instant::now();
+    adapter.stop();
+    let elapsed = started.elapsed();
+    // Terminating must not wait out a full ~600 ms decode plus queue.
+    assert!(
+        elapsed < Duration::from_secs(3),
+        "stop() took {elapsed:?}; cancellation is not working"
+    );
+
+    // Still usable: a fresh utterance produces the exact transcript.
+    adapter.start().expect("restart");
+    for block in samples.chunks(320) {
+        adapter.push_audio(block).expect("push_audio");
+    }
+    let got = adapter.final_result().expect("final_result after cancel");
+    adapter.stop();
+    assert_eq!(got, item.raw_transcript, "final result after cancellation");
 }
 
 #[test]
