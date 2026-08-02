@@ -61,7 +61,9 @@ Rules:
 - `pnpm tsc --noEmit` (strict TS, TODO 15), `pnpm lint` (TODO 17)
 - `cargo deny check` (TODO 20), `pnpm audit` (TODO 21)
 - Offline enforcement suite (TODO 259) — the app must not open unexpected sockets
-- Naming gates, including `rg -n "Vosk TTS" . --glob '!IDEA.md'` → no matches (ADR-0006)
+- Naming gates: the banned-component-name grep defined in ADR-0006 must return no
+  matches across code, config, UI strings, and product docs (the plan and the rule's
+  own documents are the only exemptions).
 
 ## Persian data rules
 

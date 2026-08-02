@@ -20,9 +20,12 @@ while the plan stays pristine.
    exclusively as an ASR engine (`Vosk ASR`); text-to-speech is provided by Piper
    (MIT original / GPL-3.0 OHF-Voice fork) and Coqui TTS / sherpa-onnx (TODO 230–234),
    never by Vosk.
-2. **IDEA.md is exempt** from the naming check because it is the plan document, not a
-   project artifact. The enforced check is:
-   `rg -n "Vosk TTS" . --glob '!IDEA.md'` → must return no matches (CI-enforced).
+2. **IDEA.md and the documents that define this rule are exempt** from the naming
+   check, because they must be able to name the thing they prohibit. The enforced,
+   CI-gated check is:
+   `rg -n "Vosk TTS" . --glob '!IDEA.md' --glob '!CONTRIBUTING.md' --glob '!docs/adr/0006-*.md'`
+   → must return no matches. Everywhere else — code, config, UI strings, product
+   docs — the string is banned.
 3. The repository's own docs (this ADR, MODEL_LICENSE_POLICY.md, FEATURES.md) state
    the correction explicitly so reviewers understand the exemption.
 
