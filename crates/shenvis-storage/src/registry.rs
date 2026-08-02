@@ -45,8 +45,15 @@ mod tests {
         let list = catalogue();
         let shenava = list.iter().find(|m| m.id == "shenava-koochik").unwrap();
         assert!(!shenava.commercial_use);
-        assert!(shenava.is_default);
         assert!(shenava.source_url.contains("Shenava-Koochik"));
         assert!(list.iter().any(|m| m.source_url.starts_with("https://")));
+    }
+
+    #[test]
+    fn catalogue_default_is_rizeh() {
+        let list = catalogue();
+        let defaults: Vec<_> = list.iter().filter(|m| m.is_default).collect();
+        assert_eq!(defaults.len(), 1);
+        assert_eq!(defaults[0].id, "shenava-rizeh");
     }
 }

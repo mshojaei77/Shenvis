@@ -43,6 +43,21 @@ enum Command {
     },
     /// Audio diagnostics: enumerate devices and report input levels.
     Doctor,
+    /// Transcribe a 16 kHz mono WAV file with the installed Shenava model.
+    ///
+    /// Prints the raw ASR transcript (no NLP normalisation), which is what the
+    /// golden tests assert on.
+    Transcribe {
+        /// Input WAV (16 kHz, mono, 16-bit).
+        wav: PathBuf,
+        /// Model directory. Defaults to the preferred installed model under
+        /// SHENVIS_MODELS_DIR or the platform data dir.
+        #[arg(long)]
+        model_dir: Option<PathBuf>,
+        /// ONNX Runtime intra-op threads.
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+    },
 }
 
 fn main() {
@@ -53,6 +68,11 @@ fn main() {
         Command::Models => cmd_models(),
         Command::History { limit, db } => cmd_history(limit, db),
         Command::Doctor => cmd_doctor(),
+        Command::Transcribe {
+            wav,
+            model_dir,
+            threads,
+        } => cmd_transcribe(wav, model_dir, threads),
     };
     if let Err(e) = result {
         eprintln!("error: {e}");
@@ -144,4 +164,85 @@ fn default_db_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
         .join("shenvis")
         .join("shenvis-history.db")
+}
+
+#[cfg(feature = "shenava")]
+fn cmd_transcribe(wav: PathBuf, model_dir: Option<PathBuf>, threads: usize) -> Result<(), String> {
+    use shenvis_asr::shenava::{fbank, ModelLayout, ShenavaAdapter};
+
+    let layout = match model_dir {
+        Some(dir) => ModelLayout::discover(&dir).map_err(|e| e.to_string())?,
+        None => {
+            let root = shenvis_asr::shenava::models_root();
+            ModelLayout::discover_preferred(&root).ok_or_else(|| {
+                format!(
+                    "no Shenava model installed under {} (set SHENVIS_MODELS_DIR or pass --model-dir)",
+                    root.display()
+                )
+            })?
+        }
+    };
+
+    let samples = read_wav_16k_mono(&wav)?;
+    let duration = samples.len() as f64 / f64::from(fbank::SAMPLE_RATE);
+    if samples.len() > fbank::MAX_SAMPLES {
+        eprintln!(
+            "warning: {:.2}s exceeds the model's {:.2}s window; the tail will be ignored",
+            duration,
+            fbank::MAX_INPUT_MS as f64 / 1000.0
+        );
+    }
+
+    let mut adapter = ShenavaAdapter::from_layout(&layout, threads).map_err(|e| e.to_string())?;
+    let started = std::time::Instant::now();
+    let text = adapter
+        .transcribe_samples(&samples)
+        .map_err(|e| e.to_string())?;
+    let elapsed = started.elapsed();
+
+    eprintln!(
+        "model={} audio={:.2}s inference={}ms ({:.2}x realtime)",
+        layout.id,
+        duration,
+        elapsed.as_millis(),
+        elapsed.as_secs_f64() / duration.max(f64::MIN_POSITIVE)
+    );
+    println!("{text}");
+    Ok(())
+}
+
+#[cfg(not(feature = "shenava"))]
+fn cmd_transcribe(_: PathBuf, _: Option<PathBuf>, _: usize) -> Result<(), String> {
+    Err("this build has no ASR engine compiled in (build with --features shenava)".into())
+}
+
+/// Read a 16 kHz mono 16-bit WAV into normalised f32 samples.
+#[cfg(feature = "shenava")]
+fn read_wav_16k_mono(path: &PathBuf) -> Result<Vec<f32>, String> {
+    let mut reader =
+        hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let spec = reader.spec();
+    if spec.channels != 1 || spec.sample_rate != 16_000 {
+        return Err(format!(
+            "{}: need 16 kHz mono, got {} ch @ {} Hz",
+            path.display(),
+            spec.channels,
+            spec.sample_rate
+        ));
+    }
+    match spec.sample_format {
+        hound::SampleFormat::Int if spec.bits_per_sample == 16 => reader
+            .samples::<i16>()
+            .map(|s| s.map(|v| v as f32 / 32768.0).map_err(|e| e.to_string()))
+            .collect(),
+        hound::SampleFormat::Float => reader
+            .samples::<f32>()
+            .map(|s| s.map_err(|e| e.to_string()))
+            .collect(),
+        _ => Err(format!(
+            "{}: unsupported sample format ({} bits)",
+            path.display(),
+            spec.bits_per_sample
+        )),
+    }
 }

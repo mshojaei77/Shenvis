@@ -12,6 +12,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+pub mod engine_discovery;
+
+use engine_discovery::discover_engine;
+
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -115,24 +119,30 @@ fn rms_of(frames: &[f32]) -> f32 {
 // ---------------------------------------------------------------------------
 
 fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMode) {
-    // A real ASR engine must be wired in before dictation can run. No mock
-    // engine exists; adapters (Shenava ONNX, Vosk, whisper.cpp) are TODOs
-    // 91–104 in the shenvis-asr crate.
+    // Take the engine out of managed state (it is returned before we exit).
+    // If the slot is empty, try discovery once so a model installed while the
+    // app was running is picked up without a restart.
     let engine = {
         let mut guard = state.engine.lock().unwrap();
-        guard.take()
+        match guard.take() {
+            Some(engine) => Ok(engine),
+            None => discover_engine(),
+        }
     };
-    let Some(mut engine) = engine else {
-        let _ = app.emit(
-            EVENT_ERROR,
-            ErrorPayload {
-                code: "engine.missing".into(),
-                message: "no ASR engine configured (model adapters are not wired yet)".into(),
-            },
-        );
-        emit_state_changed(&app, DictationState::Idle, mode, "none");
-        finish_session(&state, &app);
-        return;
+    let mut engine = match engine {
+        Ok(engine) => engine,
+        Err(unavailable) => {
+            let _ = app.emit(
+                EVENT_ERROR,
+                ErrorPayload {
+                    code: unavailable.code().into(),
+                    message: unavailable.message(),
+                },
+            );
+            emit_state_changed(&app, DictationState::Idle, mode, "none");
+            finish_session(&state, &app);
+            return;
+        }
     };
     let engine_name = engine.name().to_string();
 
@@ -180,7 +190,14 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
         }
     };
     let mut vad = EnergyVad::default();
-    let mut endpoint = EndpointStateMachine::new(EndpointConfig::default());
+    // Respect the engine's fixed-input limit (Shenava: 2005 mel frames ~= 20 s)
+    // so a long utterance is endpointed instead of silently truncated.
+    let mut endpoint_config = EndpointConfig::default();
+    endpoint_config.max_utterance_ms = engine_discovery::cap_utterance_ms(
+        endpoint_config.max_utterance_ms,
+        engine.max_utterance_ms(),
+    );
+    let mut endpoint = EndpointStateMachine::new(endpoint_config);
 
     if let Err(e) = engine.start() {
         let _ = app.emit(
@@ -449,6 +466,19 @@ fn set_settings(state: State<'_, Arc<AppState>>, settings: AppSettings) -> Resul
 pub fn run() {
     let history = HistoryStore::open(&history_path()).expect("open history db");
     let state = Arc::new(AppState::new(history));
+
+    // Discover an installed ASR model at startup so the first dictation does not
+    // pay the model-load cost. A missing model is not fatal: dictation reports
+    // an actionable error and discovery is retried on the next attempt.
+    match discover_engine() {
+        Ok(engine) => {
+            eprintln!("[shenvis] ASR engine ready: {}", engine.name());
+            *state.engine.lock().unwrap() = Some(engine);
+        }
+        Err(unavailable) => {
+            eprintln!("[shenvis] no ASR engine: {}", unavailable.message());
+        }
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

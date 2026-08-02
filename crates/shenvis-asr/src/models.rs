@@ -47,7 +47,7 @@ pub fn known_models() -> Vec<ModelInfo> {
             size_mb: Some(438),
             status: ModelStatus::NotInstalled,
             source_url: "https://huggingface.co/Reza2kn/Shenava-Koochik-v1.0".into(),
-            is_default: true,
+            is_default: false,
         },
         ModelInfo {
             id: "shenava-rizeh".into(),
@@ -57,7 +57,11 @@ pub fn known_models() -> Vec<ModelInfo> {
             size_mb: Some(121),
             status: ModelStatus::NotInstalled,
             source_url: "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0".into(),
-            is_default: false,
+            // Default: on the golden Persian fixtures Rizeh matches Koochik's
+            // transcripts at ~1/4 the ONNX size (59 MB vs 230 MB) and ~2/3 the
+            // inference time. Koochik stays selectable until a larger
+            // evaluation corpus shows a real accuracy advantage (TODO 96).
+            is_default: true,
         },
         ModelInfo {
             id: "shenava-rizeh-pizeh".into(),
@@ -121,14 +125,14 @@ mod tests {
     }
 
     #[test]
-    fn shenava_koochik_is_default() {
+    fn shenava_rizeh_is_default() {
         let default: Vec<_> = known_models()
             .into_iter()
             .filter(|m| m.is_default)
             .collect();
         assert_eq!(default.len(), 1);
-        assert_eq!(default[0].id, "shenava-koochik");
-        assert_eq!(default[0].size_mb, Some(438));
+        assert_eq!(default[0].id, "shenava-rizeh");
+        assert_eq!(default[0].size_mb, Some(121));
     }
 
     #[test]

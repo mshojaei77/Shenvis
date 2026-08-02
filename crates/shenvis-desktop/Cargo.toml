@@ -30,3 +30,9 @@ shenvis-asr = { path = "../shenvis-asr" }
 shenvis-nlp = { path = "../shenvis-nlp" }
 shenvis-storage = { path = "../shenvis-storage" }
 shenvis-platform = { path = "../shenvis-platform" }
+
+[features]
+default = ["shenava"]
+# Compile the Shenava ONNX adapter (links ONNX Runtime, CPU only).
+shenava = ["shenvis-asr/shenava"]
+

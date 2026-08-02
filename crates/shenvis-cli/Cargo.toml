@@ -19,3 +19,8 @@ clap.workspace = true
 hound.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[features]
+default = ["shenava"]
+# Enable `shenvis transcribe` (links ONNX Runtime via shenvis-asr, CPU only).
+shenava = ["shenvis-asr/shenava"]
