@@ -1,8 +1,8 @@
-# Contributing to Vox
+# Contributing to Shenvis
 
 **Version 1.0. Status: ratified (TODO 18).**
 
-Thanks for contributing to Vox — a Persian-first, local-only desktop dictation app.
+Thanks for contributing to Shenvis — a Persian-first, local-only desktop dictation app.
 Everything in this file is binding for pull requests.
 
 ## Code of conduct

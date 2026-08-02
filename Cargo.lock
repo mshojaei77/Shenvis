@@ -3832,6 +3832,111 @@ dependencies = [
 ]
 
 [[package]]
+name = "shenvis-asr"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.19",
+ "vosk",
+]
+
+[[package]]
+name = "shenvis-audio"
+version = "0.1.0"
+dependencies = [
+ "cpal",
+ "hound",
+ "ringbuf",
+ "rubato",
+ "serde",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "shenvis-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "hound",
+ "serde_json",
+ "shenvis-asr",
+ "shenvis-audio",
+ "shenvis-nlp",
+ "shenvis-storage",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "shenvis-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "shenvis-desktop"
+version = "0.1.0"
+dependencies = [
+ "dirs 5.0.1",
+ "env_logger",
+ "log",
+ "ringbuf",
+ "serde",
+ "serde_json",
+ "shenvis-asr",
+ "shenvis-audio",
+ "shenvis-core",
+ "shenvis-nlp",
+ "shenvis-platform",
+ "shenvis-storage",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+]
+
+[[package]]
+name = "shenvis-nlp"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "shenvis-core",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "shenvis-platform"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "enigo",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "shenvis-plugins"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "shenvis-storage"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "shenvis-asr",
+ "tempfile",
+ "thiserror 2.0.19",
+]
+
+[[package]]
 name = "shlex"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4921,111 +5026,6 @@ name = "vosk-sys"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4119af93ca109482d71c6c01511a88c93131fcfdcf4ab4f5f1d8e4e4f5099d29"
-
-[[package]]
-name = "vox-asr"
-version = "0.1.0"
-dependencies = [
- "serde",
- "thiserror 2.0.19",
- "vosk",
-]
-
-[[package]]
-name = "vox-audio"
-version = "0.1.0"
-dependencies = [
- "cpal",
- "hound",
- "ringbuf",
- "rubato",
- "serde",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "vox-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "hound",
- "serde_json",
- "thiserror 2.0.19",
- "vox-asr",
- "vox-audio",
- "vox-nlp",
- "vox-storage",
-]
-
-[[package]]
-name = "vox-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "vox-desktop"
-version = "0.1.0"
-dependencies = [
- "dirs 5.0.1",
- "env_logger",
- "log",
- "ringbuf",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "vox-asr",
- "vox-audio",
- "vox-core",
- "vox-nlp",
- "vox-platform",
- "vox-storage",
-]
-
-[[package]]
-name = "vox-nlp"
-version = "0.1.0"
-dependencies = [
- "serde",
- "thiserror 2.0.19",
- "vox-core",
-]
-
-[[package]]
-name = "vox-platform"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "enigo",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "vox-plugins"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "vox-storage"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rusqlite",
- "serde",
- "tempfile",
- "thiserror 2.0.19",
- "vox-asr",
-]
 
 [[package]]
 name = "vswhom"

@@ -12,7 +12,7 @@ import type {
   FinalTranscriptPayload,
   HistoryChangedPayload,
   PartialTranscriptPayload,
-  VoxErrorPayload,
+  ShenvisErrorPayload,
 } from "./types";
 
 export const EVENT_NAMES = {
@@ -25,23 +25,23 @@ export const EVENT_NAMES = {
 } as const;
 
 /** Discriminated union of every event the backend can emit. */
-export type VoxEvent =
+export type ShenvisEvent =
   | { type: "state"; payload: DictationStateChangedPayload }
   | { type: "partial"; payload: PartialTranscriptPayload }
   | { type: "final"; payload: FinalTranscriptPayload }
-  | { type: "error"; payload: VoxErrorPayload }
+  | { type: "error"; payload: ShenvisErrorPayload }
   | { type: "history"; payload: HistoryChangedPayload }
   | { type: "device"; payload: DeviceLevelPayload };
 
-export type VoxEventHandler = (event: VoxEvent) => void;
+export type ShenvisEventHandler = (event: ShenvisEvent) => void;
 
 /** Event-log entry kinds shown in the Diagnostics screen. */
-export type VoxLogKind = "partial" | "final" | "error" | "state" | "demo";
+export type ShenvisLogKind = "partial" | "final" | "error" | "state";
 
-export interface VoxLogEntry {
+export interface ShenvisLogEntry {
   id: number;
   ts: number;
-  kind: VoxLogKind;
+  kind: ShenvisLogKind;
   text: string;
 }
 
@@ -50,8 +50,8 @@ export interface VoxLogEntry {
  * The callback is kept in a ref, so re-renders do not re-subscribe.
  * Outside a Tauri runtime this is a no-op.
  */
-export function useVoxEvents(onEvent: VoxEventHandler): void {
-  const onEventRef = useRef<VoxEventHandler>(onEvent);
+export function useShenvisEvents(onEvent: ShenvisEventHandler): void {
+  const onEventRef = useRef<ShenvisEventHandler>(onEvent);
   onEventRef.current = onEvent;
 
   useEffect(() => {
@@ -65,7 +65,7 @@ export function useVoxEvents(onEvent: VoxEventHandler): void {
       [EVENT_NAMES.stateChanged, (payload) => onEventRef.current({ type: "state", payload: payload as DictationStateChangedPayload })],
       [EVENT_NAMES.partial, (payload) => onEventRef.current({ type: "partial", payload: payload as PartialTranscriptPayload })],
       [EVENT_NAMES.final, (payload) => onEventRef.current({ type: "final", payload: payload as FinalTranscriptPayload })],
-      [EVENT_NAMES.error, (payload) => onEventRef.current({ type: "error", payload: payload as VoxErrorPayload })],
+      [EVENT_NAMES.error, (payload) => onEventRef.current({ type: "error", payload: payload as ShenvisErrorPayload })],
       [EVENT_NAMES.historyChanged, (payload) => onEventRef.current({ type: "history", payload: payload as HistoryChangedPayload })],
       [EVENT_NAMES.deviceLevel, (payload) => onEventRef.current({ type: "device", payload: payload as DeviceLevelPayload })],
     ];
@@ -92,14 +92,14 @@ export function useVoxEvents(onEvent: VoxEventHandler): void {
  * at `max` (default 100). Returns a new array.
  */
 export function appendLogEntry(
-  entries: readonly VoxLogEntry[],
-  kind: VoxLogKind,
+  entries: readonly ShenvisLogEntry[],
+  kind: ShenvisLogKind,
   text: string,
   max = 100,
-): VoxLogEntry[] {
+): ShenvisLogEntry[] {
   const last = entries.length > 0 ? entries[entries.length - 1] : undefined;
   const id = last === undefined ? 1 : last.id + 1;
-  const entry: VoxLogEntry = { id, ts: Date.now(), kind, text };
+  const entry: ShenvisLogEntry = { id, ts: Date.now(), kind, text };
   const next = [...entries, entry];
   return next.length > max ? next.slice(next.length - max) : next;
 }

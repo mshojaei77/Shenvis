@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppSettings } from "../../lib/types";
 import { setSettings } from "../../lib/ipc";
-import type { VoxStrings } from "../../i18n/strings";
+import type { ShenvisStrings } from "../../i18n/strings";
 
 interface SettingsScreenProps {
   settings: AppSettings;
   onSaved: (settings: AppSettings) => void;
-  strings: VoxStrings;
+  strings: ShenvisStrings;
 }
 
 interface SnippetRow {

@@ -2,7 +2,7 @@
  * All UI copy, Persian-first. `fa` and `en` share the exact same key shape.
  */
 
-export interface VoxStrings {
+export interface ShenvisStrings {
   appName: string;
   // Tabs
   tabDictation: string;
@@ -31,7 +31,6 @@ export interface VoxStrings {
   speakNow: string;
   inputLevel: string;
   // Onboarding
-  demoDictation: string;
   dismiss: string;
   privacyCardTitle: string;
   privacyCardBody: string;
@@ -80,6 +79,7 @@ export interface VoxStrings {
   status: string;
   installed: string;
   notInstalled: string;
+  defaultModel: string;
   // Diagnostics
   diagnosticsTitle: string;
   devices: string;
@@ -87,8 +87,6 @@ export interface VoxStrings {
   eventLog: string;
   noEvents: string;
   engineState: string;
-  runDemo: string;
-  mockDemoNote: string;
   // Feedback
   inserted: string;
   undoDone: string;
@@ -103,8 +101,8 @@ export interface VoxStrings {
   sampleRate: string;
 }
 
-export const fa: VoxStrings = {
-  appName: "وُکس",
+export const fa: ShenvisStrings = {
+  appName: "شنویس",
   tabDictation: "دیکته",
   tabSettings: "تنظیمات",
   tabHistory: "تاریخچه",
@@ -128,7 +126,6 @@ export const fa: VoxStrings = {
   editBeforeInsert: "قبل از درج، متن را ویرایش کنید.",
   speakNow: "حالا صحبت کنید…",
   inputLevel: "سطح ورودی صدا",
-  demoDictation: "اجرای دیکته آزمایشی",
   dismiss: "رد کردن",
   privacyCardTitle: "حریم خصوصی آفلاین",
   privacyCardBody: "همه پردازش صدا روی همین دستگاه انجام می‌شود؛ هیچ صدایی به اینترنت ارسال نمی‌شود.",
@@ -174,14 +171,13 @@ export const fa: VoxStrings = {
   status: "وضعیت",
   installed: "نصب‌شده",
   notInstalled: "نصب نشده",
+  defaultModel: "پیش‌فرض",
   diagnosticsTitle: "عیب‌یابی",
   devices: "دستگاه‌های ورودی",
   noDevices: "دستگاهی پیدا نشد.",
   eventLog: "گزارش رویدادها",
   noEvents: "رویدادی ثبت نشده است.",
   engineState: "وضعیت موتور",
-  runDemo: "اجرای دیکته آزمایشی",
-  mockDemoNote: "این دکمه یک دیکته ساختگی را شبیه‌سازی می‌کند؛ بدون ضبط واقعی صدا، متن نمونه تولید می‌شود.",
   inserted: "متن درج شد",
   undoDone: "آخرین دیکته واگردانی شد",
   undoEmpty: "چیزی برای واگردانی وجود ندارد",
@@ -194,8 +190,8 @@ export const fa: VoxStrings = {
   sampleRate: "نرخ نمونه‌برداری",
 };
 
-export const en: VoxStrings = {
-  appName: "Vox",
+export const en: ShenvisStrings = {
+  appName: "Shenvis",
   tabDictation: "Dictation",
   tabSettings: "Settings",
   tabHistory: "History",
@@ -219,7 +215,6 @@ export const en: VoxStrings = {
   editBeforeInsert: "Edit the text before inserting it.",
   speakNow: "Speak now…",
   inputLevel: "Input level",
-  demoDictation: "Try a demo dictation",
   dismiss: "Dismiss",
   privacyCardTitle: "Offline privacy",
   privacyCardBody: "All speech processing happens on this device; nothing is ever sent to the internet.",
@@ -265,14 +260,13 @@ export const en: VoxStrings = {
   status: "Status",
   installed: "Installed",
   notInstalled: "Not installed",
+  defaultModel: "Default",
   diagnosticsTitle: "Diagnostics",
   devices: "Input devices",
   noDevices: "No devices found.",
   eventLog: "Event log",
   noEvents: "No events recorded yet.",
   engineState: "Engine state",
-  runDemo: "Run mock dictation demo",
-  mockDemoNote: "This simulates a dictation without recording real audio; sample text is emitted.",
   inserted: "Text inserted",
   undoDone: "Last dictation undone",
   undoEmpty: "Nothing to undo",
@@ -285,6 +279,6 @@ export const en: VoxStrings = {
   sampleRate: "Sample rate",
 };
 
-export function getStrings(language: "fa" | "en"): VoxStrings {
+export function getStrings(language: "fa" | "en"): ShenvisStrings {
   return language === "fa" ? fa : en;
 }

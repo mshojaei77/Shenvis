@@ -1,8 +1,7 @@
-import { startMockDictation } from "../../lib/ipc";
-import type { VoxStrings } from "../../i18n/strings";
+import type { ShenvisStrings } from "../../i18n/strings";
 
 interface OnboardingProps {
-  strings: VoxStrings;
+  strings: ShenvisStrings;
   onDismiss: () => void;
 }
 
@@ -35,10 +34,7 @@ export default function Onboarding({ strings: t, onDismiss }: OnboardingProps) {
           ))}
         </div>
         <div className="action-row">
-          <button type="button" className="btn btn-primary" onClick={() => void startMockDictation()}>
-            {t.demoDictation}
-          </button>
-          <button type="button" className="btn" onClick={onDismiss}>
+          <button type="button" className="btn btn-primary" onClick={onDismiss}>
             {t.dismiss}
           </button>
         </div>

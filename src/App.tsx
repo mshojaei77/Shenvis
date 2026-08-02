@@ -10,7 +10,7 @@ import DiagnosticsScreen from "./features/diagnostics/DiagnosticsScreen";
 import Onboarding from "./features/onboarding/Onboarding";
 import "./App.css";
 
-const ONBOARDING_KEY = "vox.onboardingDone";
+const ONBOARDING_KEY = "shenvis.onboardingDone";
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "dark",

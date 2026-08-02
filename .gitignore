@@ -19,6 +19,9 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Local smoke-test artifacts (downloaded ONNX models etc.)
+.smoke/
+
 # Vox local data (never commit user data)
 *.db
 *.db-wal

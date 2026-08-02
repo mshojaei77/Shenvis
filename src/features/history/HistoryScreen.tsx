@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { clearHistory, getHistory } from "../../lib/ipc";
-import { useVoxEvents } from "../../lib/events";
+import { useShenvisEvents } from "../../lib/events";
 import type { TranscriptRecord } from "../../lib/types";
-import type { VoxStrings } from "../../i18n/strings";
+import type { ShenvisStrings } from "../../i18n/strings";
 
 interface HistoryScreenProps {
-  strings: VoxStrings;
+  strings: ShenvisStrings;
 }
 
 function formatTimestamp(iso: string): string {
@@ -34,7 +34,7 @@ export default function HistoryScreen({ strings: t }: HistoryScreenProps) {
     void load();
   }, [load]);
 
-  useVoxEvents(
+  useShenvisEvents(
     useCallback((event) => {
       if (event.type === "history") {
         void load();

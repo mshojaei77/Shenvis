@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { getModels } from "../../lib/ipc";
 import type { ModelInfo } from "../../lib/types";
-import type { VoxStrings } from "../../i18n/strings";
+import type { ShenvisStrings } from "../../i18n/strings";
 
 interface ModelsScreenProps {
-  strings: VoxStrings;
+  strings: ShenvisStrings;
 }
 
 export default function ModelsScreen({ strings: t }: ModelsScreenProps) {
@@ -38,7 +38,16 @@ export default function ModelsScreen({ strings: t }: ModelsScreenProps) {
               {models.map((model) => (
                 <tr key={model.id}>
                   <td className="model-name" dir="auto">
-                    {model.name}
+                    {model.isDefault && (
+                      <span className="badge badge-default">{t.defaultModel}</span>
+                    )}{" "}
+                    {model.sourceUrl ? (
+                      <a href={model.sourceUrl} target="_blank" rel="noreferrer" dir="auto">
+                        {model.name}
+                      </a>
+                    ) : (
+                      model.name
+                    )}
                   </td>
                   <td dir="auto">{model.license}</td>
                   <td>{model.commercialUse ? t.yes : t.no}</td>

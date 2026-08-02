@@ -1,10 +1,10 @@
-# Vox — Business Model
+# Shenvis — Business Model
 
 **Version 1.0. Status: ratified (TODO 3).**
 
 ## What the core product is
 
-Vox's core dictation product is **free and unlimited, forever, for everyone**:
+Shenvis's core dictation product is **free and unlimited, forever, for everyone**:
 
 - No word limits, no time limits, no session caps.
 - No "paid-unlimited" tier — there is no gated unlimited mode because the free core
@@ -20,7 +20,7 @@ privacy, and Persian excellence**, not lock-in.
 
 ## How development is funded
 
-Open-source products fund development without hostage-taking. Vox uses four mechanisms:
+Open-source products fund development without hostage-taking. Shenvis uses four mechanisms:
 
 ### 1. Donations (individual)
 

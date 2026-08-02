@@ -6,7 +6,7 @@ import {
   stopDictation,
   undoLastDictation,
 } from "../../lib/ipc";
-import { useVoxEvents } from "../../lib/events";
+import { useShenvisEvents } from "../../lib/events";
 import type { DictationMode, DictationState } from "../../lib/types";
 
 export interface DeviceLevel {
@@ -41,7 +41,7 @@ export function useDictation() {
     });
   }, []);
 
-  useVoxEvents(
+  useShenvisEvents(
     useCallback((event) => {
       switch (event.type) {
         case "state":

@@ -1,18 +1,17 @@
-import type { VoxLogEntry } from "../lib/events";
+import type { ShenvisLogEntry } from "../lib/events";
 import { formatLogTime } from "../lib/events";
-import type { VoxStrings } from "../i18n/strings";
+import type { ShenvisStrings } from "../i18n/strings";
 
 interface EventLogProps {
-  entries: readonly VoxLogEntry[];
-  strings: VoxStrings;
+  entries: readonly ShenvisLogEntry[];
+  strings: ShenvisStrings;
 }
 
-const KIND_LABEL: Record<VoxLogEntry["kind"], string> = {
+const KIND_LABEL: Record<ShenvisLogEntry["kind"], string> = {
   partial: "partial",
   final: "final",
   error: "error",
   state: "state",
-  demo: "demo",
 };
 
 export default function EventLog({ entries, strings }: EventLogProps) {

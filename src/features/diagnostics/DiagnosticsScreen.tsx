@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
-import { getAppStatus, getDevices, startMockDictation } from "../../lib/ipc";
-import { appendLogEntry, useVoxEvents } from "../../lib/events";
-import type { VoxLogEntry } from "../../lib/events";
+import { getAppStatus, getDevices } from "../../lib/ipc";
+import { appendLogEntry, useShenvisEvents } from "../../lib/events";
+import type { ShenvisLogEntry } from "../../lib/events";
 import type { AppStatus, DeviceInfo } from "../../lib/types";
-import type { VoxStrings } from "../../i18n/strings";
+import type { ShenvisStrings } from "../../i18n/strings";
 import EventLog from "../../components/EventLog";
 import StatusPill from "../../components/StatusPill";
 
 interface DiagnosticsScreenProps {
-  strings: VoxStrings;
+  strings: ShenvisStrings;
 }
 
 export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps) {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
-  const [log, setLog] = useState<VoxLogEntry[]>([]);
+  const [log, setLog] = useState<ShenvisLogEntry[]>([]);
 
   useEffect(() => {
     void getAppStatus().then(setStatus);
     void getDevices().then(setDevices);
   }, []);
 
-  useVoxEvents(
+  useShenvisEvents(
     useCallback((event) => {
       switch (event.type) {
         case "state":
@@ -44,11 +44,6 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
       }
     }, []),
   );
-
-  async function handleDemo() {
-    setLog((prev) => appendLogEntry(prev, "demo", t.demoDictation));
-    await startMockDictation();
-  }
 
   return (
     <div className="diagnostics-screen">
@@ -114,11 +109,7 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
       <div className="card settings-card">
         <div className="screen-header">
           <h2 className="card-title">{t.eventLog}</h2>
-          <button type="button" className="btn btn-primary" onClick={handleDemo}>
-            {t.runDemo}
-          </button>
         </div>
-        <p className="edit-hint">{t.mockDemoNote}</p>
         <EventLog entries={log} strings={t} />
       </div>
     </div>

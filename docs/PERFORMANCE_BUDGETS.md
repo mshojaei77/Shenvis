@@ -1,4 +1,4 @@
-# Vox — Performance Budgets
+# Shenvis — Performance Budgets
 
 **Version 1.0. Status: ratified (TODO 8).**
 

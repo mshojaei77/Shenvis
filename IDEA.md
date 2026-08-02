@@ -1,6 +1,6 @@
 Build a Persian-First Local Voice-Typing Desktop App 
  
-**Working name:** Vox / Persian-first desktop dictation  
+**Working name:** Shenvis / Persian-first desktop dictation  
 **Primary platform:** Windows, macOS, Linux desktop  
 **Default mode:** local-only, offline, no account, no telemetry, unlimited core dictation
 

@@ -78,7 +78,3 @@ export function getSettings(): Promise<AppSettings> {
 export function setSettings(settings: AppSettings): Promise<void> {
   return guarded<void>(() => invoke<void>("set_settings", { settings }), undefined);
 }
-
-export function startMockDictation(): Promise<void> {
-  return guarded<void>(() => invoke<void>("start_mock_dictation"), undefined);
-}

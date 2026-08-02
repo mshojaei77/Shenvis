@@ -1,4 +1,4 @@
-# Vox — Feature Registry
+# Shenvis — Feature Registry
 
 **Version 1.0. Status: generated (TODO 10).**
 

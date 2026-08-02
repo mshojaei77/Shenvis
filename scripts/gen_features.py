@@ -118,7 +118,7 @@ PLATFORM_RULES = [
     ("remote desktop", "All (remote sessions)"),
 ]
 
-HEADER = """# Vox — Feature Registry
+HEADER = """# Shenvis — Feature Registry
 
 **Version 1.0. Status: generated (TODO 10).**
 

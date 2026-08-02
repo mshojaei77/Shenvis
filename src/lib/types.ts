@@ -1,5 +1,5 @@
 /**
- * Vox shared types — mirror the Rust backend IPC payloads exactly.
+ * Shenvis shared types — mirror the Rust backend IPC payloads exactly.
  * Do not add fields the backend does not guarantee.
  */
 
@@ -38,6 +38,8 @@ export interface ModelInfo {
   commercialUse: boolean;
   sizeMb: number | null;
   status: "installed" | "not-installed";
+  sourceUrl: string;
+  isDefault: boolean;
 }
 
 export interface DeviceInfo {
@@ -78,7 +80,7 @@ export interface FinalTranscriptPayload {
   timestamp: number;
 }
 
-export interface VoxErrorPayload {
+export interface ShenvisErrorPayload {
   code: string;
   message: string;
 }

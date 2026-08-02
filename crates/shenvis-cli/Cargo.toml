@@ -1,0 +1,21 @@
+[package]
+name = "shenvis-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Shenvis CLI: voice-typing status/record/models/history/doctor (TODO 256)"
+
+[[bin]]
+name = "shenvis"
+path = "src/main.rs"
+
+[dependencies]
+shenvis-audio = { path = "../shenvis-audio" }
+shenvis-asr = { path = "../shenvis-asr" }
+shenvis-nlp = { path = "../shenvis-nlp" }
+shenvis-storage = { path = "../shenvis-storage" }
+clap.workspace = true
+hound.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

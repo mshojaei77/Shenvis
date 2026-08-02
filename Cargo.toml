@@ -1,15 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/vox-core",
-  "crates/vox-audio",
-  "crates/vox-asr",
-  "crates/vox-nlp",
-  "crates/vox-storage",
-  "crates/vox-platform",
-  "crates/vox-plugins",
-  "crates/vox-cli",
-  "crates/vox-desktop",
+  "crates/shenvis-core",
+  "crates/shenvis-audio",
+  "crates/shenvis-asr",
+  "crates/shenvis-nlp",
+  "crates/shenvis-storage",
+  "crates/shenvis-platform",
+  "crates/shenvis-plugins",
+  "crates/shenvis-cli",
+  "crates/shenvis-desktop",
 ]
 
 [workspace.package]
