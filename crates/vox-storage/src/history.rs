@@ -35,8 +35,7 @@ impl HistoryStore {
         // The parent directory may not exist on first run (e.g. a fresh
         // %APPDATA%/vox). rusqlite cannot create it implicitly.
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| HistoryError::Io(e.to_string()))?;
+            std::fs::create_dir_all(parent).map_err(|e| HistoryError::Io(e.to_string()))?;
         }
         let conn = Connection::open(path)?;
         conn.execute_batch(

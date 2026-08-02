@@ -569,49 +569,57 @@ fn register_shortcuts(app: &tauri::App) {
     let undo = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyZ);
 
     // Push-to-talk: hold to talk, release to commit (TODO 33).
-    let result = app.global_shortcut().on_shortcut(ptt, |app, _shortcut, event| {
-        if event.state() == ShortcutState::Pressed {
-            let _ = start_dictation(app.clone(), app.state(), DictationMode::Hold);
-        } else {
-            let _ = stop_dictation(app.state());
-        }
-    });
+    let result = app
+        .global_shortcut()
+        .on_shortcut(ptt, |app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                let _ = start_dictation(app.clone(), app.state(), DictationMode::Hold);
+            } else {
+                let _ = stop_dictation(app.state());
+            }
+        });
     if let Err(e) = result {
         eprintln!("[vox] PTT shortcut Ctrl+Shift+Space unavailable (already in use?): {e}");
     }
 
     // Toggle mode (TODO 34).
-    let result = app.global_shortcut().on_shortcut(toggle, |app, _shortcut, event| {
-        if event.state() != ShortcutState::Pressed {
-            return;
-        }
-        let running = app.state::<Arc<AppState>>().running.load(Ordering::SeqCst);
-        if running {
-            let _ = stop_dictation(app.state());
-        } else {
-            let _ = start_dictation(app.clone(), app.state(), DictationMode::Toggle);
-        }
-    });
+    let result = app
+        .global_shortcut()
+        .on_shortcut(toggle, |app, _shortcut, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            let running = app.state::<Arc<AppState>>().running.load(Ordering::SeqCst);
+            if running {
+                let _ = stop_dictation(app.state());
+            } else {
+                let _ = start_dictation(app.clone(), app.state(), DictationMode::Toggle);
+            }
+        });
     if let Err(e) = result {
         eprintln!("[vox] Toggle shortcut Ctrl+Shift+Alt+Space unavailable: {e}");
     }
 
     // Cancel current dictation (TODO 35).
-    let result = app.global_shortcut().on_shortcut(cancel, |app, _shortcut, event| {
-        if event.state() == ShortcutState::Pressed {
-            let _ = cancel_dictation(app.state());
-        }
-    });
+    let result = app
+        .global_shortcut()
+        .on_shortcut(cancel, |app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                let _ = cancel_dictation(app.state());
+            }
+        });
     if let Err(e) = result {
         eprintln!("[vox] Cancel shortcut Ctrl+Shift+Backspace unavailable: {e}");
     }
 
     // Undo last dictation (TODO 36).
-    let result = app.global_shortcut().on_shortcut(undo, |app, _shortcut, event| {
-        if event.state() == ShortcutState::Pressed {
-            let _ = undo_last_dictation(app.state());
-        }
-    });
+    let result = app
+        .global_shortcut()
+        .on_shortcut(undo, |app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                let _ = undo_last_dictation(app.state());
+            }
+        });
     if let Err(e) = result {
         eprintln!("[vox] Undo shortcut Ctrl+Shift+Z unavailable: {e}");
     }
