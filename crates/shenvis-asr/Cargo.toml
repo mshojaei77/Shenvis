@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Shenvis ASR: engine trait, capability flags, Shenava ONNX adapter, Vosk adapter, model metadata with licences"
+description = "Shenvis ASR: engine trait, capability flags, Shenava ONNX adapter, verified model installer, Vosk adapter, model metadata with licences"
 
 [dependencies]
 serde.workspace = true
@@ -13,15 +13,23 @@ thiserror.workspace = true
 dirs = "5"
 half = "2"
 realfft = "3.5"
+sha2 = "0.10"
+
+[dev-dependencies]
+tiny_http = "0.12"
 
 [features]
 default = []
 # Links libvosk (vosk-api). Build with: cargo build --features shenvis-asr/vosk
 vosk = ["dep:vosk"]
 # Links ONNX Runtime (statically, CPU only) for the Shenava adapter.
-# The fbank / CTC / model-layout code compiles without this feature so their
-# golden-parity tests run in normal CI.
+# The fbank / CTC / manifest / installer code compiles without this feature so
+# their tests run in normal CI without a model download.
 shenava = ["dep:ort"]
+# Real HTTP downloads. Gated so the default build has no socket-capable
+# dependency (privacy gate); the installer itself is tested against a local
+# server through the `HttpFetcher` seam.
+download = ["dep:ureq"]
 
 [dependencies.vosk]
 version = "0.1"
@@ -36,3 +44,7 @@ version = "=2.0.0-rc.10"
 optional = true
 default-features = false
 features = ["std", "download-binaries", "half"]
+
+[dependencies.ureq]
+version = "3"
+optional = true
