@@ -1,0 +1,32 @@
+[package]
+name = "vox-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Vox desktop app: Tauri 2 shell wiring tray, shortcuts, IPC, dictation worker"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[lib]
+name = "vox_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+tauri.workspace = true
+tauri-plugin-global-shortcut.workspace = true
+tauri-plugin-single-instance.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true
+dirs = "5"
+ringbuf.workspace = true
+
+vox-core = { path = "../vox-core" }
+vox-audio = { path = "../vox-audio" }
+vox-asr = { path = "../vox-asr" }
+vox-nlp = { path = "../vox-nlp" }
+vox-storage = { path = "../vox-storage" }
+vox-platform = { path = "../vox-platform" }

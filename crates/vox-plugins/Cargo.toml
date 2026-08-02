@@ -1,0 +1,12 @@
+[package]
+name = "vox-plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Vox plugins: supervised out-of-process JSON-RPC plugin manifests (TODO 260+)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

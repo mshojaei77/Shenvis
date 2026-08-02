@@ -1,0 +1,17 @@
+[package]
+name = "vox-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Vox audio: CPAL capture, lock-free ring buffer, downmix, resample, VAD, endpoint state machine"
+
+[dependencies]
+cpal.workspace = true
+ringbuf.workspace = true
+rubato.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+hound.workspace = true

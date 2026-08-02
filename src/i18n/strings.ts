@@ -1,0 +1,290 @@
+/**
+ * All UI copy, Persian-first. `fa` and `en` share the exact same key shape.
+ */
+
+export interface VoxStrings {
+  appName: string;
+  // Tabs
+  tabDictation: string;
+  tabSettings: string;
+  tabHistory: string;
+  tabModels: string;
+  tabDiagnostics: string;
+  // States
+  stateIdle: string;
+  stateListening: string;
+  stateProcessing: string;
+  stateCommitting: string;
+  // Dictation screen
+  holdHint: string;
+  toggleHint: string;
+  pressToTalk: string;
+  releaseToStop: string;
+  startDictation: string;
+  stopDictation: string;
+  cancel: string;
+  undo: string;
+  insertText: string;
+  partialTranscript: string;
+  finalTranscript: string;
+  editBeforeInsert: string;
+  speakNow: string;
+  inputLevel: string;
+  // Onboarding
+  demoDictation: string;
+  dismiss: string;
+  privacyCardTitle: string;
+  privacyCardBody: string;
+  persianCardTitle: string;
+  persianCardBody: string;
+  freeCardTitle: string;
+  freeCardBody: string;
+  // Settings
+  settingsTitle: string;
+  theme: string;
+  themeDark: string;
+  themeLight: string;
+  language: string;
+  languageFa: string;
+  languageEn: string;
+  zwnjPolicy: string;
+  zwnjKeep: string;
+  zwnjRemove: string;
+  fillerRemoval: string;
+  repeatedWordCleanup: string;
+  autoPunctuation: string;
+  hotkeys: string;
+  pushToTalkHotkey: string;
+  toggleHotkey: string;
+  snippets: string;
+  snippetWord: string;
+  snippetExpansion: string;
+  addSnippet: string;
+  removeSnippet: string;
+  snippetKeyPlaceholder: string;
+  snippetValuePlaceholder: string;
+  saveSettings: string;
+  saved: string;
+  // History
+  historyTitle: string;
+  clearHistory: string;
+  emptyHistory: string;
+  insertedBadge: string;
+  // Models
+  modelsTitle: string;
+  license: string;
+  commercialUse: string;
+  yes: string;
+  no: string;
+  sizeMb: string;
+  status: string;
+  installed: string;
+  notInstalled: string;
+  // Diagnostics
+  diagnosticsTitle: string;
+  devices: string;
+  noDevices: string;
+  eventLog: string;
+  noEvents: string;
+  engineState: string;
+  runDemo: string;
+  mockDemoNote: string;
+  // Feedback
+  inserted: string;
+  undoDone: string;
+  undoEmpty: string;
+  // App status
+  version: string;
+  platform: string;
+  privacyMode: string;
+  networkLocked: string;
+  defaultDevice: string;
+  channels: string;
+  sampleRate: string;
+}
+
+export const fa: VoxStrings = {
+  appName: "وُکس",
+  tabDictation: "دیکته",
+  tabSettings: "تنظیمات",
+  tabHistory: "تاریخچه",
+  tabModels: "مدل‌ها",
+  tabDiagnostics: "عیب‌یابی",
+  stateIdle: "آماده",
+  stateListening: "در حال گوش دادن",
+  stateProcessing: "در حال پردازش",
+  stateCommitting: "در حال ثبت",
+  holdHint: "برای دیکته، دکمه را نگه دارید و صحبت کنید؛ با رها کردن، متن ثبت می‌شود.",
+  toggleHint: "برای شروع و توقف دیکته، روی دکمه کلیک کنید.",
+  pressToTalk: "برای صحبت نگه دارید",
+  releaseToStop: "برای پایان، رها کنید",
+  startDictation: "شروع دیکته",
+  stopDictation: "توقف دیکته",
+  cancel: "انصراف",
+  undo: "واگردانی آخرین دیکته",
+  insertText: "درج متن",
+  partialTranscript: "متن زنده",
+  finalTranscript: "متن نهایی",
+  editBeforeInsert: "قبل از درج، متن را ویرایش کنید.",
+  speakNow: "حالا صحبت کنید…",
+  inputLevel: "سطح ورودی صدا",
+  demoDictation: "اجرای دیکته آزمایشی",
+  dismiss: "رد کردن",
+  privacyCardTitle: "حریم خصوصی آفلاین",
+  privacyCardBody: "همه پردازش صدا روی همین دستگاه انجام می‌شود؛ هیچ صدایی به اینترنت ارسال نمی‌شود.",
+  persianCardTitle: "اولویت فارسی",
+  persianCardBody: "دیکته فارسی با پشتیبانی کامل راست‌به‌چپ، نیم‌فاصله هوشمند و علائم نگارشی خودکار.",
+  freeCardTitle: "نامحدود و رایگان",
+  freeCardBody: "بدون اشتراک، بدون محدودیت و بدون نیاز به اینترنت. هرچقدر بخواهید دیکته کنید.",
+  settingsTitle: "تنظیمات",
+  theme: "پوسته",
+  themeDark: "تیره",
+  themeLight: "روشن",
+  language: "زبان",
+  languageFa: "فارسی",
+  languageEn: "English",
+  zwnjPolicy: "خط‌مشی نیم‌فاصله",
+  zwnjKeep: "حفظ نیم‌فاصله",
+  zwnjRemove: "حذف نیم‌فاصله",
+  fillerRemoval: "حذف کلمات پرکننده (مثلاً، یعنی)",
+  repeatedWordCleanup: "حذف تکرارهای ناخواسته",
+  autoPunctuation: "علائم نگارشی خودکار",
+  hotkeys: "میانبرها",
+  pushToTalkHotkey: "میانبر فشار-و-صحبت",
+  toggleHotkey: "میانبر کلید-و-توقف",
+  snippets: "متن‌های آماده",
+  snippetWord: "کلمه کلیدی",
+  snippetExpansion: "متن جایگزین",
+  addSnippet: "افزودن",
+  removeSnippet: "حذف",
+  snippetKeyPlaceholder: "مثلاً «سلام»",
+  snippetValuePlaceholder: "متن کامل…",
+  saveSettings: "ذخیره تنظیمات",
+  saved: "ذخیره شد",
+  historyTitle: "تاریخچه",
+  clearHistory: "پاک کردن تاریخچه",
+  emptyHistory: "هنوز دیکته‌ای ثبت نشده است.",
+  insertedBadge: "درج شد",
+  modelsTitle: "مدل‌های زبانی",
+  license: "مجوز",
+  commercialUse: "استفاده تجاری",
+  yes: "بله",
+  no: "خیر",
+  sizeMb: "حجم (MB)",
+  status: "وضعیت",
+  installed: "نصب‌شده",
+  notInstalled: "نصب نشده",
+  diagnosticsTitle: "عیب‌یابی",
+  devices: "دستگاه‌های ورودی",
+  noDevices: "دستگاهی پیدا نشد.",
+  eventLog: "گزارش رویدادها",
+  noEvents: "رویدادی ثبت نشده است.",
+  engineState: "وضعیت موتور",
+  runDemo: "اجرای دیکته آزمایشی",
+  mockDemoNote: "این دکمه یک دیکته ساختگی را شبیه‌سازی می‌کند؛ بدون ضبط واقعی صدا، متن نمونه تولید می‌شود.",
+  inserted: "متن درج شد",
+  undoDone: "آخرین دیکته واگردانی شد",
+  undoEmpty: "چیزی برای واگردانی وجود ندارد",
+  version: "نسخه",
+  platform: "پلتفرم",
+  privacyMode: "حالت حریم خصوصی",
+  networkLocked: "قفل شبکه",
+  defaultDevice: "پیش‌فرض",
+  channels: "کانال‌ها",
+  sampleRate: "نرخ نمونه‌برداری",
+};
+
+export const en: VoxStrings = {
+  appName: "Vox",
+  tabDictation: "Dictation",
+  tabSettings: "Settings",
+  tabHistory: "History",
+  tabModels: "Models",
+  tabDiagnostics: "Diagnostics",
+  stateIdle: "Idle",
+  stateListening: "Listening",
+  stateProcessing: "Processing",
+  stateCommitting: "Committing",
+  holdHint: "Hold the button while you speak; release to commit the text.",
+  toggleHint: "Click the button to start and stop dictation.",
+  pressToTalk: "Hold to speak",
+  releaseToStop: "Release to finish",
+  startDictation: "Start dictation",
+  stopDictation: "Stop dictation",
+  cancel: "Cancel",
+  undo: "Undo last dictation",
+  insertText: "Insert text",
+  partialTranscript: "Live transcript",
+  finalTranscript: "Final transcript",
+  editBeforeInsert: "Edit the text before inserting it.",
+  speakNow: "Speak now…",
+  inputLevel: "Input level",
+  demoDictation: "Try a demo dictation",
+  dismiss: "Dismiss",
+  privacyCardTitle: "Offline privacy",
+  privacyCardBody: "All speech processing happens on this device; nothing is ever sent to the internet.",
+  persianCardTitle: "Persian-first",
+  persianCardBody: "Persian dictation with full RTL support, smart half-space handling, and automatic punctuation.",
+  freeCardTitle: "Unlimited and free",
+  freeCardBody: "No subscriptions, no limits, no internet required. Dictate as much as you want.",
+  settingsTitle: "Settings",
+  theme: "Theme",
+  themeDark: "Dark",
+  themeLight: "Light",
+  language: "Language",
+  languageFa: "فارسی",
+  languageEn: "English",
+  zwnjPolicy: "ZWNJ policy",
+  zwnjKeep: "Keep ZWNJ",
+  zwnjRemove: "Remove ZWNJ",
+  fillerRemoval: "Remove filler words (um, like)",
+  repeatedWordCleanup: "Clean up unintended repeats",
+  autoPunctuation: "Automatic punctuation",
+  hotkeys: "Hotkeys",
+  pushToTalkHotkey: "Push-to-talk hotkey",
+  toggleHotkey: "Toggle hotkey",
+  snippets: "Snippets",
+  snippetWord: "Keyword",
+  snippetExpansion: "Expansion",
+  addSnippet: "Add",
+  removeSnippet: "Remove",
+  snippetKeyPlaceholder: "e.g. hello",
+  snippetValuePlaceholder: "Full text…",
+  saveSettings: "Save settings",
+  saved: "Saved",
+  historyTitle: "History",
+  clearHistory: "Clear history",
+  emptyHistory: "No dictations yet.",
+  insertedBadge: "Inserted",
+  modelsTitle: "Speech models",
+  license: "License",
+  commercialUse: "Commercial use",
+  yes: "Yes",
+  no: "No",
+  sizeMb: "Size (MB)",
+  status: "Status",
+  installed: "Installed",
+  notInstalled: "Not installed",
+  diagnosticsTitle: "Diagnostics",
+  devices: "Input devices",
+  noDevices: "No devices found.",
+  eventLog: "Event log",
+  noEvents: "No events recorded yet.",
+  engineState: "Engine state",
+  runDemo: "Run mock dictation demo",
+  mockDemoNote: "This simulates a dictation without recording real audio; sample text is emitted.",
+  inserted: "Text inserted",
+  undoDone: "Last dictation undone",
+  undoEmpty: "Nothing to undo",
+  version: "Version",
+  platform: "Platform",
+  privacyMode: "Privacy mode",
+  networkLocked: "Network locked",
+  defaultDevice: "Default",
+  channels: "Channels",
+  sampleRate: "Sample rate",
+};
+
+export function getStrings(language: "fa" | "en"): VoxStrings {
+  return language === "fa" ? fa : en;
+}

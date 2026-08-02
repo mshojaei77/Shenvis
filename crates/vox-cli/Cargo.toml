@@ -1,0 +1,21 @@
+[package]
+name = "vox-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Vox CLI: voice-typing status/record/transcribe/models/history/doctor (TODO 256)"
+
+[[bin]]
+name = "voice-typing"
+path = "src/main.rs"
+
+[dependencies]
+vox-audio = { path = "../vox-audio" }
+vox-asr = { path = "../vox-asr" }
+vox-nlp = { path = "../vox-nlp" }
+vox-storage = { path = "../vox-storage" }
+clap.workspace = true
+hound.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

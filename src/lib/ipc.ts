@@ -1,0 +1,84 @@
+/**
+ * Typed wrappers over the exact Tauri IPC commands the Rust backend guarantees.
+ * Outside a Tauri runtime (e.g. plain `vite dev` in a browser) calls resolve to
+ * safe fallbacks instead of throwing, so the UI can be previewed.
+ */
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import type {
+  AppSettings,
+  AppStatus,
+  DeviceInfo,
+  DictationMode,
+  ModelInfo,
+  TranscriptRecord,
+} from "./types";
+
+function guarded<T>(run: () => Promise<T>, fallback: T): Promise<T> {
+  return isTauri() ? run() : Promise.resolve(fallback);
+}
+
+export function getAppStatus(): Promise<AppStatus> {
+  return guarded<AppStatus>(() => invoke<AppStatus>("get_app_status"), {
+    version: "0.0.0",
+    platform: "unknown",
+    engineState: "idle",
+    engineName: "",
+    privacyMode: "local",
+    networkLocked: true,
+    mode: "toggle",
+  });
+}
+
+export function startDictation(mode: DictationMode): Promise<void> {
+  return guarded<void>(() => invoke<void>("start_dictation", { mode }), undefined);
+}
+
+export function stopDictation(): Promise<void> {
+  return guarded<void>(() => invoke<void>("stop_dictation"), undefined);
+}
+
+export function cancelDictation(): Promise<void> {
+  return guarded<void>(() => invoke<void>("cancel_dictation"), undefined);
+}
+
+export function undoLastDictation(): Promise<string | null> {
+  return guarded<string | null>(() => invoke<string | null>("undo_last_dictation"), null);
+}
+
+export function getHistory(limit: number): Promise<TranscriptRecord[]> {
+  return guarded<TranscriptRecord[]>(() => invoke<TranscriptRecord[]>("get_history", { limit }), []);
+}
+
+export function clearHistory(): Promise<void> {
+  return guarded<void>(() => invoke<void>("clear_history"), undefined);
+}
+
+export function getModels(): Promise<ModelInfo[]> {
+  return guarded<ModelInfo[]>(() => invoke<ModelInfo[]>("get_models"), []);
+}
+
+export function getDevices(): Promise<DeviceInfo[]> {
+  return guarded<DeviceInfo[]>(() => invoke<DeviceInfo[]>("get_devices"), []);
+}
+
+export function getSettings(): Promise<AppSettings> {
+  return guarded<AppSettings>(() => invoke<AppSettings>("get_settings"), {
+    theme: "dark",
+    language: "fa",
+    zwnjPolicy: "keep",
+    fillerRemoval: true,
+    repeatedWordCleanup: true,
+    autoPunctuation: true,
+    snippets: {},
+    pushToTalkHotkey: "",
+    toggleHotkey: "",
+  });
+}
+
+export function setSettings(settings: AppSettings): Promise<void> {
+  return guarded<void>(() => invoke<void>("set_settings", { settings }), undefined);
+}
+
+export function startMockDictation(): Promise<void> {
+  return guarded<void>(() => invoke<void>("start_mock_dictation"), undefined);
+}

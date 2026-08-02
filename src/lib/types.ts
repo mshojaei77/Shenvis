@@ -1,0 +1,93 @@
+/**
+ * Vox shared types — mirror the Rust backend IPC payloads exactly.
+ * Do not add fields the backend does not guarantee.
+ */
+
+export type DictationState = "idle" | "listening" | "processing" | "committing";
+
+export type DictationMode = "hold" | "toggle";
+
+export type Theme = "dark" | "light";
+
+export type Language = "fa" | "en";
+
+export type ZwnjPolicy = "keep" | "remove";
+
+export interface AppStatus {
+  version: string;
+  platform: string;
+  engineState: DictationState;
+  engineName: string;
+  privacyMode: string;
+  networkLocked: boolean;
+  mode: DictationMode;
+}
+
+export interface TranscriptRecord {
+  id: number;
+  rawText: string;
+  normalizedText: string;
+  inserted: boolean;
+  createdAt: string;
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  license: string;
+  commercialUse: boolean;
+  sizeMb: number | null;
+  status: "installed" | "not-installed";
+}
+
+export interface DeviceInfo {
+  name: string;
+  isDefault: boolean;
+  channels: number;
+  sampleRate: number;
+}
+
+export interface AppSettings {
+  theme: Theme;
+  language: Language;
+  zwnjPolicy: ZwnjPolicy;
+  fillerRemoval: boolean;
+  repeatedWordCleanup: boolean;
+  autoPunctuation: boolean;
+  snippets: Record<string, string>;
+  pushToTalkHotkey: string;
+  toggleHotkey: string;
+}
+
+/* ---------- Event payloads ---------- */
+
+export interface DictationStateChangedPayload {
+  state: DictationState;
+  mode: DictationMode;
+  engineName: string;
+}
+
+export interface PartialTranscriptPayload {
+  text: string;
+}
+
+export interface FinalTranscriptPayload {
+  rawText: string;
+  normalizedText: string;
+  inserted: boolean;
+  timestamp: number;
+}
+
+export interface VoxErrorPayload {
+  code: string;
+  message: string;
+}
+
+export interface HistoryChangedPayload {
+  count: number;
+}
+
+export interface DeviceLevelPayload {
+  rms: number;
+  vadProb: number;
+}
