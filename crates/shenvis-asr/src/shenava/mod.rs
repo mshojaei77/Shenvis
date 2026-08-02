@@ -7,19 +7,21 @@
 //! Module layout mirrors the pipeline, and only the ONNX pieces need the
 //! `shenava` feature (which links ONNX Runtime):
 //!
-//! | module    | feature   | role                                           |
-//! |-----------|-----------|------------------------------------------------|
-//! | `fbank`   | always    | log-mel frontend the `full_io` exports require |
-//! | `ctc`     | always    | vocabulary + greedy CTC decode                 |
-//! | `model`   | always    | model directory layout / discovery             |
-//! | `session` | `shenava` | ONNX Runtime session (CPU)                     |
-//! | `adapter` | `shenava` | `AsrEngine` implementation                     |
+//! | module     | feature   | role                                          |
+//! |------------|-----------|-----------------------------------------------|
+//! | `fbank`    | always    | log-mel frontend the `full_io` exports require |
+//! | `ctc`      | always    | vocabulary + greedy CTC decode                |
+//! | `manifest` | always    | pinned install contracts (revision + SHA-256) |
+//! | `model`    | always    | model directory layout / discovery            |
+//! | `session`  | `shenava` | ONNX Runtime session (CPU)                    |
+//! | `adapter`  | `shenava` | `AsrEngine` implementation                    |
 //!
 //! Keeping fbank/CTC/layout feature-free means the parity and decoding tests
 //! run in normal CI without downloading a 60–230 MB model.
 
 pub mod ctc;
 pub mod fbank;
+pub mod manifest;
 pub mod model;
 
 #[cfg(feature = "shenava")]
@@ -29,6 +31,7 @@ pub mod session;
 
 pub use ctc::{greedy_argmax, Vocabulary};
 pub use fbank::{Fbank, Features, MelFilters, FIXED_FRAMES, MAX_INPUT_MS, MAX_SAMPLES, N_MELS};
+pub use manifest::{all_manifests, manifest_for, ModelFile, ModelManifest};
 pub use model::{models_root, ModelLayout, PREFERRED_MODEL_IDS};
 
 #[cfg(feature = "shenava")]

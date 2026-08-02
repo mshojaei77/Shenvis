@@ -1,0 +1,36 @@
+{
+ "id": "shenava-koochik",
+ "name": "Shenava Koochik v1.0 (114M)",
+ "engine": "shenava-onnx-ctc",
+ "license": "CC-BY-NC-4.0",
+ "commercialUse": false,
+ "repoId": "Reza2kn/Shenava-Koochik-v1.0-ONNX-fp16",
+ "revision": "b0e85120c90d2993ef93909bac98b8b1e12deb7a",
+ "files": [
+  {
+   "path": "shenava_koochik_1_0_ctc_fixed2005_len_att70_13_fp16_full_io_embedded.onnx",
+   "sizeBytes": 230075609,
+   "sha256": "17ed7b16604823bb0dcccb32363f4bd8a183fc57bfb67bca58be6603c44ef9de"
+  },
+  {
+   "path": "tokens.json",
+   "sizeBytes": 15490,
+   "sha256": "64f5ad8a9d070e4eff20e5e392f97fa1bcf88b9b0043ebfa8b94f3bdeec78303"
+  },
+  {
+   "path": "mel_filters_slaney_80x257.json",
+   "sizeBytes": 91115,
+   "sha256": "327ad485dfcf1cbd9405ea6512aa0a788990a5c98ef14ba8585896cdc9749866"
+  },
+  {
+   "path": "preprocessor.json",
+   "sizeBytes": 1064,
+   "sha256": "f4b023f48dc0956204a026df1f93d8d0a663e4df531da26f61e32ecbcf1cf288"
+  },
+  {
+   "path": "export_manifest.json",
+   "sizeBytes": 2257,
+   "sha256": "453976d13f42fbd500b39c2c39b92698ca761214efdd2194773f6df3f93ca6eb"
+  }
+ ]
+}

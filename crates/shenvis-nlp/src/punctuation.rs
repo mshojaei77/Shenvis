@@ -20,16 +20,35 @@ const PUNCTUATION_COMMANDS: &[(&str, &str)] = &[
 ];
 
 /// Question cue words that make a Persian sentence interrogative.
+///
+/// Matched as **whole words** (see `contains_word`). Persian is agglutinative,
+/// so common inflected/colloquial forms are listed explicitly rather than
+/// matched by prefix: a prefix rule that accepts `چطورید` (stem `چطور`) would
+/// also accept `چهل` ("forty", stem `چه`) and misclassify price statements as
+/// questions. Explicit forms keep the behaviour reviewable.
 const QUESTION_CUES: &[&str] = &[
     "آیا",
     "چرا",
     "کجا",
+    "کجاست",
+    "کجایی",
+    "کجایید",
     "چه",
+    "چی",
+    "چیه",
+    "چیست",
     "کی",
+    "کیه",
+    "کیست",
     "چگونه",
     "چند",
+    "چندم",
     "کدام",
+    "کدوم",
     "چطور",
+    "چطوری",
+    "چطورید",
+    "چطوره",
     "مگه",
     "مگر",
 ];
@@ -50,16 +69,54 @@ pub fn smart_question_mark(input: &str) -> String {
     if !trimmed.ends_with('.') {
         return input.to_string();
     }
-    let has_cue = QUESTION_CUES.iter().any(|cue| trimmed.contains(cue));
-    if has_cue {
-        // Replace the final period with a Persian question mark.
-        let mut out = trimmed.to_string();
-        out.pop();
-        out.push('؟');
-        out
-    } else {
-        input.to_string()
+    if !has_question_cue(trimmed) {
+        return input.to_string();
     }
+    // Replace the final period with a Persian question mark.
+    let mut out = trimmed.to_string();
+    out.pop();
+    out.push('؟');
+    out
+}
+
+/// True when a question cue appears as a **whole word**.
+///
+/// Substring matching is wrong here and produced a real misclassification:
+/// the cue `چه` occurs inside `چهل` ("forty"), so the statement
+/// "…چهل و پنج هزار تومان است…" was being turned into a question. Cues must be
+/// delimited by non-alphanumeric characters (or string edges) on both sides.
+fn has_question_cue(text: &str) -> bool {
+    QUESTION_CUES.iter().any(|cue| contains_word(text, cue))
+}
+
+/// Whole-word containment check (Unicode-aware via `char::is_alphanumeric`).
+fn contains_word(text: &str, word: &str) -> bool {
+    let mut from = 0usize;
+    while let Some(rel) = text[from..].find(word) {
+        let start = from + rel;
+        let end = start + word.len();
+        let before_ok = text[..start]
+            .chars()
+            .next_back()
+            .map(|c| !c.is_alphanumeric())
+            .unwrap_or(true);
+        let after_ok = text[end..]
+            .chars()
+            .next()
+            .map(|c| !c.is_alphanumeric())
+            .unwrap_or(true);
+        if before_ok && after_ok {
+            return true;
+        }
+        // Advance past this occurrence's first char to keep scanning.
+        from = start
+            + text[start..]
+                .chars()
+                .next()
+                .map(char::len_utf8)
+                .unwrap_or(1);
+    }
+    false
 }
 
 /// Ensure the text ends with terminal punctuation (TODO 139).
@@ -153,6 +210,20 @@ mod tests {
         assert_eq!(smart_question_mark("آیا تو می‌آیی."), "آیا تو می‌آیی؟");
         assert_eq!(smart_question_mark("کی می‌رسی."), "کی می‌رسی؟");
         assert_eq!(smart_question_mark("من رفتم."), "من رفتم.");
+    }
+
+    #[test]
+    fn question_cue_must_be_a_whole_word() {
+        // Regression: the cue `چه` is a substring of `چهل` ("forty"), which
+        // turned a price statement into a question. Real Shenava output.
+        assert_eq!(
+            smart_question_mark("قیمت این کتاب چهل و پنج هزار تومان است."),
+            "قیمت این کتاب چهل و پنج هزار تومان است."
+        );
+        // `کی` inside `کیف` must not trigger either.
+        assert_eq!(smart_question_mark("کیف من گم شد."), "کیف من گم شد.");
+        // A genuine cue at the start still works.
+        assert_eq!(smart_question_mark("چه خبر."), "چه خبر؟");
     }
 
     #[test]

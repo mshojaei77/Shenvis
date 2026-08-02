@@ -1,0 +1,36 @@
+{
+ "id": "shenava-rizeh",
+ "name": "Shenava Rizeh v1.0 (32M)",
+ "engine": "shenava-onnx-ctc",
+ "license": "CC-BY-NC-4.0",
+ "commercialUse": false,
+ "repoId": "Reza2kn/Shenava-Rizeh-v1.0-ONNX-fp16",
+ "revision": "0ef1478d468102e3eed6f50c7a7320028c34af08",
+ "files": [
+  {
+   "path": "shenava-32m-v5_ctc_fixed2005_len_att70_13_fp16_full_io_embedded.onnx",
+   "sizeBytes": 58982673,
+   "sha256": "63aaea79e2141e9f84525a1610ed199abc3b89259988154aeb986e8b5ff26510"
+  },
+  {
+   "path": "tokens.json",
+   "sizeBytes": 15490,
+   "sha256": "64f5ad8a9d070e4eff20e5e392f97fa1bcf88b9b0043ebfa8b94f3bdeec78303"
+  },
+  {
+   "path": "mel_filters_slaney_80x257.json",
+   "sizeBytes": 91115,
+   "sha256": "327ad485dfcf1cbd9405ea6512aa0a788990a5c98ef14ba8585896cdc9749866"
+  },
+  {
+   "path": "preprocessor.json",
+   "sizeBytes": 1059,
+   "sha256": "04f941c658b62f9dd41c98f992ce0ea3ff32ec2e013fc88f0eedf74558fa7cb3"
+  },
+  {
+   "path": "export_manifest.json",
+   "sizeBytes": 2227,
+   "sha256": "93259f203b5b9f2a4708b1db706d5c56433d93876a4bf289bc97e51f11db3ff1"
+  }
+ ]
+}
