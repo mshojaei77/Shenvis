@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
+use shenvis_asr::shenava::install::{never_cancelled, InstallStatus};
+use shenvis_asr::shenava::ModelService;
 use shenvis_audio::ring::AudioRingBuffer;
 use shenvis_storage::HistoryStore;
 
@@ -32,8 +34,17 @@ enum Command {
         #[arg(long, default_value_t = 3)]
         seconds: u64,
     },
-    /// List known ASR models with licences and commercial-use status.
-    Models,
+    /// List known ASR models with licences, sizes and real install status.
+    Models {
+        /// Re-hash installed models instead of trusting the install receipt.
+        #[arg(long)]
+        deep: bool,
+    },
+    /// Manage installed models (install / verify / remove / path).
+    Model {
+        #[command(subcommand)]
+        action: ModelAction,
+    },
     /// Show recent dictation history from the local SQLite store.
     History {
         #[arg(long, default_value_t = 10)]
@@ -60,12 +71,31 @@ enum Command {
     },
 }
 
+#[derive(Subcommand)]
+enum ModelAction {
+    /// Download, verify (SHA-256) and install a model.
+    Install {
+        /// Model id, e.g. shenava-rizeh.
+        id: String,
+        /// Re-download even when the model is already installed.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Re-hash an installed model against its manifest.
+    Verify { id: String },
+    /// Delete an installed model (and any partial download).
+    Remove { id: String },
+    /// Print the absolute path of an installed model.
+    Path { id: String },
+}
+
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Status => cmd_status(),
         Command::Record { out, seconds } => cmd_record(out, seconds),
-        Command::Models => cmd_models(),
+        Command::Models { deep } => cmd_models(deep),
+        Command::Model { action } => cmd_model(action),
         Command::History { limit, db } => cmd_history(limit, db),
         Command::Doctor => cmd_doctor(),
         Command::Transcribe {
@@ -115,23 +145,130 @@ fn cmd_record(out: PathBuf, seconds: u64) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_models() -> Result<(), String> {
-    for m in shenvis_storage::registry::catalogue() {
+fn cmd_models(deep: bool) -> Result<(), String> {
+    let svc = ModelService::default();
+    println!("models root: {}", svc.root().display());
+    for e in svc.list(deep) {
+        let mut line = format!(
+            "{:<22} {:<8} licence={:<14} commercial={:<5} status={}",
+            e.id, e.size_label, e.license, e.commercial_use, e.status
+        );
+        match &e.status_detail {
+            InstallStatus::Downloading {
+                bytes_done,
+                bytes_total,
+            }
+            | InstallStatus::Incomplete {
+                bytes_done,
+                bytes_total,
+            } => {
+                let pct = if *bytes_total > 0 {
+                    (*bytes_done as f64 / *bytes_total as f64) * 100.0
+                } else {
+                    0.0
+                };
+                line.push_str(&format!(" ({pct:.0}% of {bytes_total} bytes)"));
+            }
+            InstallStatus::Corrupted { reason } | InstallStatus::Incompatible { reason } => {
+                line.push_str(&format!(" ({reason})"));
+            }
+            InstallStatus::Installed { revision } => {
+                line.push_str(&format!(" (rev {})", &revision[..8.min(revision.len())]));
+            }
+            InstallStatus::NotInstalled => {}
+        }
+        if e.is_default {
+            line.push_str("  (default)");
+        }
+        println!("{line}");
+    }
+    // Non-Shenava engines are catalogued separately until they have manifests.
+    for m in shenvis_storage::registry::catalogue()
+        .into_iter()
+        .filter(|m| !m.id.starts_with("shenava"))
+    {
         println!(
-            "{:<28} licence={:<14} commercial={:<5} size={}MB  status={}{}",
+            "{:<22} {:<8} licence={:<14} commercial={:<5} status=no-manifest",
             m.id,
+            m.size_mb
+                .map(|s| format!("{s} MB"))
+                .unwrap_or_else(|| "-".into()),
             m.license,
-            m.commercial_use,
-            m.size_mb.map(|s| s.to_string()).unwrap_or("-".into()),
-            if m.installed {
-                "installed"
-            } else {
-                "not installed"
-            },
-            if m.is_default { "  (default)" } else { "" }
+            m.commercial_use
         );
     }
     Ok(())
+}
+
+fn cmd_model(action: ModelAction) -> Result<(), String> {
+    let svc = ModelService::default();
+    match action {
+        ModelAction::Install { id, force } => {
+            let entry = svc.entry_for(&id, false).map_err(|e| e.to_string())?;
+            if entry.status_detail.is_installed() && !force {
+                println!("{id} is already installed at {}", entry.path);
+                println!("(pass --force to re-download)");
+                return Ok(());
+            }
+            eprintln!(
+                "installing {} ({}) from {} @ {}",
+                entry.id,
+                entry.size_label,
+                entry.repo_id,
+                &entry.revision[..8.min(entry.revision.len())]
+            );
+            eprintln!(
+                "licence: {} (commercial use: {})",
+                entry.license, entry.commercial_use
+            );
+
+            // Coarse progress: one line per file, updated at most ~20x.
+            let mut last_pct = 0u64;
+            let mut current = String::new();
+            let mut progress = |path: &str, done: u64, total: u64| {
+                if path != current {
+                    current = path.to_string();
+                    last_pct = 0;
+                    eprintln!("  {path}");
+                }
+                let pct = done
+                    .checked_mul(100)
+                    .and_then(|n| n.checked_div(total))
+                    .unwrap_or(0);
+                if pct >= last_pct + 5 || done == total {
+                    last_pct = pct;
+                    eprint!("\r    {pct:>3}% ({done}/{total} bytes)");
+                    if done == total {
+                        eprintln!();
+                    }
+                }
+            };
+            let dir = svc
+                .install(&id, &mut progress, &never_cancelled())
+                .map_err(|e| e.to_string())?;
+            println!("installed {id} at {}", dir.display());
+            Ok(())
+        }
+        ModelAction::Verify { id } => {
+            svc.verify(&id).map_err(|e| e.to_string())?;
+            let entry = svc.entry_for(&id, true).map_err(|e| e.to_string())?;
+            println!("{id}: {} (verified against manifest)", entry.status);
+            Ok(())
+        }
+        ModelAction::Remove { id } => {
+            if svc.remove(&id).map_err(|e| e.to_string())? {
+                println!("removed {id}");
+            } else {
+                println!("{id} was not installed");
+            }
+            Ok(())
+        }
+        ModelAction::Path { id } => {
+            let path = svc.path_of(&id).map_err(|e| e.to_string())?;
+            println!("{}", path.display());
+            Ok(())
+        }
+    }
 }
 
 fn cmd_history(limit: usize, db: Option<PathBuf>) -> Result<(), String> {

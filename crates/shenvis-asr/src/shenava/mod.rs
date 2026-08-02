@@ -7,23 +7,26 @@
 //! Module layout mirrors the pipeline, and only the ONNX pieces need the
 //! `shenava` feature (which links ONNX Runtime):
 //!
-//! | module     | feature   | role                                          |
-//! |------------|-----------|-----------------------------------------------|
+//! | module     | feature   | role                                           |
+//! |------------|-----------|------------------------------------------------|
 //! | `fbank`    | always    | log-mel frontend the `full_io` exports require |
-//! | `ctc`      | always    | vocabulary + greedy CTC decode                |
-//! | `manifest` | always    | pinned install contracts (revision + SHA-256) |
-//! | `model`    | always    | model directory layout / discovery            |
-//! | `session`  | `shenava` | ONNX Runtime session (CPU)                    |
-//! | `adapter`  | `shenava` | `AsrEngine` implementation                    |
+//! | `ctc`      | always    | vocabulary + greedy CTC decode                 |
+//! | `manifest` | always    | pinned install contracts (revision + SHA-256)  |
+//! | `install`  | always    | resumable, verified model downloader            |
+//! | `service`  | always    | one install/verify/remove impl for CLI + shell |
+//! | `model`    | always    | model directory layout / discovery             |
+//! | `session`  | `shenava` | ONNX Runtime session (CPU)                     |
+//! | `adapter`  | `shenava` | `AsrEngine` implementation                     |
 //!
-//! Keeping fbank/CTC/layout feature-free means the parity and decoding tests
-//! run in normal CI without downloading a 60–230 MB model.
+//! Keeping fbank/CTC/layout/manifest/install feature-free means their
+//! tests run in normal CI without downloading a 60–230 MB model.
 
 pub mod ctc;
 pub mod fbank;
 pub mod install;
 pub mod manifest;
 pub mod model;
+pub mod service;
 
 #[cfg(feature = "shenava")]
 pub mod adapter;
@@ -35,6 +38,7 @@ pub use fbank::{Fbank, Features, MelFilters, FIXED_FRAMES, MAX_INPUT_MS, MAX_SAM
 pub use install::{InstallError, InstallStatus, ModelInstaller};
 pub use manifest::{all_manifests, manifest_for, ModelFile, ModelManifest};
 pub use model::{models_root, ModelLayout, PREFERRED_MODEL_IDS};
+pub use service::{ModelEntry, ModelService, ServiceError};
 
 #[cfg(feature = "shenava")]
 pub use adapter::ShenavaAdapter;

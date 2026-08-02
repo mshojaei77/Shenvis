@@ -124,6 +124,23 @@ pub struct VerifiedFile {
     pub path: String,
     pub size_bytes: u64,
     pub sha256: String,
+    /// Modification time (ms since the Unix epoch) when the hash was verified.
+    ///
+    /// Cheap tamper signal: a same-size byte flip is invisible to the size
+    /// check, but almost any edit bumps mtime, so the fast status path can
+    /// notice and fall through to re-hashing. `None` for receipts written
+    /// before this field existed, or where the platform withheld the time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified_ms: Option<u64>,
+}
+
+/// File mtime as milliseconds since the Unix epoch.
+fn modified_ms(path: &Path) -> Option<u64> {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
 }
 
 /// One HTTP response body plus the metadata the verifier needs.
@@ -194,11 +211,38 @@ fn file_len(path: &Path) -> u64 {
 /// Installer for one models root.
 pub struct ModelInstaller {
     root: PathBuf,
+    /// When true (default), a freshly staged model must load and run one
+    /// inference before it is published as installed.
+    ///
+    /// Disabled only by tests that serve **synthetic** files over a local
+    /// socket: those exercise the transfer/verify/publish machinery, which is
+    /// independent of whether the bytes are a real ONNX graph. The real-model
+    /// path keeps validation on and is covered by the model-gated golden test.
+    smoke_validation: bool,
 }
 
 impl ModelInstaller {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            smoke_validation: true,
+        }
+    }
+
+    /// Build an installer that skips model smoke validation.
+    ///
+    /// Structural checks (files present, exact sizes, SHA-256, layout) still
+    /// gate the install; only the load-and-infer step is skipped.
+    pub fn without_smoke_validation(root: impl Into<PathBuf>) -> Self {
+        Self {
+            root: root.into(),
+            smoke_validation: false,
+        }
+    }
+
+    /// True when a staged model must load and infer before publication.
+    pub fn smoke_validation(&self) -> bool {
+        self.smoke_validation
     }
 
     pub fn root(&self) -> &Path {
@@ -286,9 +330,31 @@ impl ModelInstaller {
         }
 
         let receipt = self.receipt(&manifest.id);
-        let receipt_ok = receipt
-            .as_ref()
-            .is_some_and(|r| r.revision == manifest.revision && r.id == manifest.id);
+        let receipt_ok = receipt.as_ref().is_some_and(|r| {
+            r.revision == manifest.revision
+                && r.id == manifest.id
+                // Every manifest file must have a receipt entry whose recorded
+                // hash still matches, and whose mtime is unchanged. The mtime
+                // check is what stops a same-size byte flip from riding through
+                // the fast path: hashing 230 MB on every listing is too slow to
+                // do unconditionally (~1.0 s measured), but a tampered file
+                // almost always has a newer mtime.
+                && manifest.files.iter().all(|f| {
+                    r.verified_files.iter().any(|v| {
+                        v.path == f.path
+                            && v.sha256 == f.sha256
+                            && v.size_bytes == f.size_bytes
+                            && match v.modified_ms {
+                                Some(recorded) => {
+                                    modified_ms(&dir.join(&f.path)) == Some(recorded)
+                                }
+                                // Legacy receipt without an mtime: cannot be
+                                // trusted on the fast path.
+                                None => false,
+                            }
+                    })
+                })
+        });
 
         if !deep && receipt_ok {
             return InstallStatus::Installed {
@@ -333,6 +399,7 @@ impl ModelInstaller {
                     path: f.path.clone(),
                     size_bytes: f.size_bytes,
                     sha256: f.sha256.clone(),
+                    modified_ms: modified_ms(&dir.join(&f.path)),
                 })
                 .collect(),
         };
@@ -424,7 +491,9 @@ impl ModelInstaller {
         }
 
         // Model smoke validation before the atomic rename.
-        smoke_validate(&staging, manifest)?;
+        if self.smoke_validation {
+            smoke_validate(&staging, manifest)?;
+        }
 
         self.write_receipt(&staging, manifest)?;
 

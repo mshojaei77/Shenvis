@@ -221,8 +221,13 @@ impl HttpFetcher for FakeServer {
     }
 }
 
+/// The fixtures are synthetic bytes, not real ONNX graphs, so model smoke
+/// validation is switched off here. Everything these tests exercise — transfer,
+/// resume, size/hash verification, staging, atomic publish, receipts — is
+/// independent of the payload being a loadable model. The load-and-infer gate is
+/// covered by the model-gated golden test against a real installed model.
 fn installer(root: &Path) -> ModelInstaller {
-    ModelInstaller::new(root)
+    ModelInstaller::without_smoke_validation(root)
 }
 
 fn install(
@@ -457,8 +462,13 @@ fn existing_corrupted_installation_is_detected_not_trusted() {
     bytes[10] ^= 0xff;
     std::fs::write(&onnx, &bytes).unwrap();
 
-    // A same-size corruption is invisible to the cheap check, which is exactly
-    // why `verify` and the deep status re-hash.
+    // A same-size corruption is invisible to the size check. The receipt
+    // records each file's mtime at verification time, so the fast path notices
+    // the edit and falls through to re-hashing.
+    assert!(matches!(
+        inst.status(&manifest, false),
+        InstallStatus::Corrupted { .. }
+    ));
     assert!(matches!(
         inst.status(&manifest, true),
         InstallStatus::Corrupted { .. }
