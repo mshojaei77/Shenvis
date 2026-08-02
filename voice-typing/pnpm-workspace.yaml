@@ -1,0 +1,6 @@
+allowBuilds:
+  esbuild: true
+# pnpm 11 settings (package.json "pnpm" field is no longer read — see https://pnpm.io/settings)
+# TODO 21: install scripts are blocked by default; only explicitly allowed packages may run them.
+onlyBuiltDependencies:
+  - esbuild
