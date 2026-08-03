@@ -71,6 +71,39 @@ export type GainSetting =
   | { mode: "quiet" }
   | { mode: "manual"; value: number };
 
+/** Mirrors `shenvis_desktop::model_manager::ModelCard`. */
+export interface ModelCard {
+  id: string;
+  name: string;
+  license: string;
+  commercialUse: boolean;
+  sizeLabel: string;
+  totalBytes: number;
+  /** not-installed | downloading | incomplete | installed | corrupted | incompatible */
+  status: string;
+  path: string;
+  repoId: string;
+  revision: string;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
+/** Terminal state of an install, carried on the final `model-progress` event. */
+export type ModelOutcome =
+  | { kind: "installed"; detail: { path: string } }
+  | { kind: "cancelled" }
+  | { kind: "failed"; detail: { message: string } };
+
+/** Payload of the `model-progress` event. */
+export interface ModelProgress {
+  id: string;
+  file: string;
+  receivedBytes: number;
+  totalBytes: number;
+  percent: number;
+  /** null while the download is in flight. */
+  done: ModelOutcome | null;
+}
 /* ---------- Event payloads ---------- */
 
 export interface DictationStateChangedPayload {

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod engine_discovery;
+pub mod model_manager;
 pub mod vad_backend;
 
 use engine_discovery::discover_engine;
@@ -24,6 +25,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 use ringbuf::traits::Consumer;
 use shenvis_asr::engine::AsrEngine;
+use shenvis_asr::shenava::ModelService;
 use shenvis_audio::capture::{list_devices, DeviceInfo};
 use shenvis_audio::endpoint::{EndpointConfig, EndpointPhase, EndpointStateMachine};
 use shenvis_audio::preroll::PreRoll;
@@ -66,6 +68,10 @@ pub struct AppState {
     last_level_emit: Mutex<Instant>,
     /// Latest VAD diagnostics, published by the dictation worker (TODO 71).
     pub vad_diagnostics: vad_backend::VadDiagnosticsCell,
+    /// Guards the single in-flight model download (TODO 67).
+    pub install_guard: model_manager::InstallGuard,
+    /// Id of the model the active engine was built from, for the Models screen.
+    pub active_model: Mutex<Option<String>>,
     /// Persisted settings store — the same SQLite file the CLI uses.
     pub settings_store: Mutex<SettingsStore>,
     /// Warning from the startup load (corrupt document, migration, bad field),
@@ -100,6 +106,8 @@ impl AppState {
             cancel_requested: AtomicBool::new(false),
             last_level_emit: Mutex::new(Instant::now() - Duration::from_secs(1)),
             vad_diagnostics: vad_backend::VadDiagnosticsCell::default(),
+            install_guard: model_manager::InstallGuard::default(),
+            active_model: Mutex::new(None),
             settings_store: Mutex::new(settings_store),
             settings_warning: Mutex::new(warning),
         }
@@ -611,6 +619,227 @@ fn get_models() -> Vec<RegistryModel> {
     catalogue()
 }
 
+// ---------------------------------------------------------------------------
+// Model management (TODO 67): list with real status, install with progress,
+// cancel, remove, verify, activate.
+// ---------------------------------------------------------------------------
+
+/// Catalogue with real on-disk status, for the Models screen.
+///
+/// `deep` re-hashes every file; the screen passes `false` on open (instant) and
+/// `true` behind the Verify button.
+#[tauri::command]
+fn list_models(
+    state: State<'_, Arc<AppState>>,
+    deep: Option<bool>,
+) -> Vec<model_manager::ModelCard> {
+    let active = state.active_model.lock().unwrap().clone();
+    model_manager::catalogue(active.as_deref(), deep.unwrap_or(false))
+}
+
+/// Which model download is in flight, if any.
+#[tauri::command]
+fn active_install(state: State<'_, Arc<AppState>>) -> Option<String> {
+    state.install_guard.active()
+}
+
+/// Start downloading `id`, reporting progress as `model-progress` events.
+///
+/// Returns immediately: the download runs on a worker thread so the UI stays
+/// responsive through a 59 MB fetch. Refuses a second concurrent install, since
+/// two would race on the same staging directory.
+#[cfg(feature = "download")]
+#[tauri::command]
+fn install_model(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<(), String> {
+    use shenvis_asr::shenava::install::ReuseExisting;
+
+    let cancel = state.install_guard.claim(&id)?;
+    let state = Arc::clone(&state);
+    let app_for_thread = app.clone();
+
+    std::thread::spawn(move || {
+        let service = ModelService::new(model_manager::root());
+        // Total bytes for the whole model, so progress is model-wide rather than
+        // per-file (a five-file model would otherwise reset the bar five times).
+        let total = service
+            .list(false)
+            .into_iter()
+            .find(|e| e.id == id)
+            .map(|e| e.total_bytes)
+            .unwrap_or(0);
+
+        // Bytes completed in *previous* files, so the current file's offset adds
+        // to it rather than replacing it.
+        let mut completed: u64 = 0;
+        let mut current_file = String::new();
+        let mut last_emit = Instant::now() - Duration::from_millis(200);
+
+        let outcome = {
+            let mut progress = |file: &str, received: u64, file_total: u64| {
+                if file != current_file {
+                    if !current_file.is_empty() {
+                        completed = completed.saturating_add(file_total.min(received));
+                    }
+                    current_file = file.to_string();
+                }
+                let overall = completed.saturating_add(received);
+                // Throttle to ~10 Hz: an unthrottled callback floods the webview
+                // and is what makes progress bars stutter.
+                if last_emit.elapsed() < Duration::from_millis(100) && received < file_total {
+                    return;
+                }
+                last_emit = Instant::now();
+                let _ = app_for_thread.emit(
+                    model_manager::EVENT_MODEL_PROGRESS,
+                    model_manager::ModelProgress {
+                        id: id.clone(),
+                        file: file.to_string(),
+                        received_bytes: overall,
+                        total_bytes: total,
+                        percent: model_manager::overall_percent(overall, total),
+                        done: None,
+                    },
+                );
+            };
+            let cancelled = {
+                let cancel = Arc::clone(&cancel);
+                move || cancel.load(Ordering::SeqCst)
+            };
+            service.install_with(&id, &mut progress, &cancelled, ReuseExisting::Verified)
+        };
+
+        state.install_guard.release();
+
+        let done = match outcome {
+            Ok(path) => {
+                // Activate immediately: an installed model the app refuses to use
+                // until restart is a bug from the user's point of view.
+                match discover_engine() {
+                    Ok(engine) => {
+                        *state.engine.lock().unwrap() = Some(engine);
+                        *state.active_model.lock().unwrap() = Some(id.clone());
+                    }
+                    Err(e) => {
+                        let _ = app_for_thread.emit(
+                            EVENT_ERROR,
+                            ErrorPayload {
+                                code: e.code().to_string(),
+                                message: e.message(),
+                            },
+                        );
+                    }
+                }
+                model_manager::ModelOutcome::Installed {
+                    path: path.display().to_string(),
+                }
+            }
+            Err(e) if cancel.load(Ordering::SeqCst) => {
+                // Distinguish "the user stopped it" from a real failure: the
+                // installer reports both as an error.
+                let _ = e;
+                model_manager::ModelOutcome::Cancelled
+            }
+            Err(e) => model_manager::ModelOutcome::Failed {
+                message: e.to_string(),
+            },
+        };
+
+        let _ = app_for_thread.emit(
+            model_manager::EVENT_MODEL_PROGRESS,
+            model_manager::ModelProgress {
+                id: id.clone(),
+                file: String::new(),
+                received_bytes: total,
+                total_bytes: total,
+                percent: if matches!(done, model_manager::ModelOutcome::Installed { .. }) {
+                    100
+                } else {
+                    0
+                },
+                done: Some(done),
+            },
+        );
+        let _ = app_for_thread.emit(model_manager::EVENT_MODELS_CHANGED, ());
+    });
+
+    Ok(())
+}
+
+#[cfg(not(feature = "download"))]
+#[tauri::command]
+fn install_model(
+    _app: AppHandle,
+    _state: State<'_, Arc<AppState>>,
+    _id: String,
+) -> Result<(), String> {
+    Err("this build cannot download models (rebuild with --features download)".into())
+}
+
+/// Ask the in-flight download to stop. Partial files are left for resume.
+#[tauri::command]
+fn cancel_install(state: State<'_, Arc<AppState>>, id: Option<String>) -> bool {
+    state.install_guard.cancel(id.as_deref())
+}
+
+/// Delete an installed model.
+///
+/// Drops the engine first when the model being removed is the active one —
+/// otherwise the adapter keeps a handle on files that are about to disappear.
+#[tauri::command]
+fn remove_model(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<bool, String> {
+    if state.running.load(Ordering::SeqCst) {
+        return Err("stop dictation before removing a model".into());
+    }
+    let is_active = state.active_model.lock().unwrap().as_deref() == Some(id.as_str());
+    if is_active {
+        *state.engine.lock().unwrap() = None;
+        *state.active_model.lock().unwrap() = None;
+    }
+    let service = ModelService::new(model_manager::root());
+    let removed = service.remove(&id).map_err(|e| e.to_string())?;
+    let _ = app.emit(model_manager::EVENT_MODELS_CHANGED, ());
+    Ok(removed)
+}
+
+/// Re-hash an installed model against its manifest.
+#[tauri::command]
+fn verify_model(id: String) -> Result<(), String> {
+    let service = ModelService::new(model_manager::root());
+    service.verify(&id).map_err(|e| e.to_string())
+}
+
+/// Load an installed model into the engine slot without restarting the app.
+#[tauri::command]
+fn activate_model(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<(), String> {
+    if state.running.load(Ordering::SeqCst) {
+        return Err("stop dictation before switching models".into());
+    }
+    let service = ModelService::new(model_manager::root());
+    // Fail before touching the engine slot if the model is not usable.
+    service.path_of(&id).map_err(|e| e.to_string())?;
+    match discover_engine() {
+        Ok(engine) => {
+            *state.engine.lock().unwrap() = Some(engine);
+            *state.active_model.lock().unwrap() = Some(id);
+            let _ = app.emit(model_manager::EVENT_MODELS_CHANGED, ());
+            Ok(())
+        }
+        Err(e) => Err(e.message()),
+    }
+}
+
 #[tauri::command]
 fn get_vad_diagnostics(state: State<'_, Arc<AppState>>) -> Option<vad_backend::VadDiagnostics> {
     state.vad_diagnostics.get()
@@ -868,6 +1097,13 @@ pub fn run() {
             get_history,
             clear_history,
             get_models,
+            list_models,
+            install_model,
+            cancel_install,
+            active_install,
+            remove_model,
+            verify_model,
+            activate_model,
             get_devices,
             get_vad_diagnostics,
             get_settings,

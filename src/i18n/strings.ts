@@ -77,6 +77,28 @@ export interface ShenvisStrings {
   gainManual: string;
   gainFactor: string;
   hotkeyHint: string;
+  // Model manager (TODO 67)
+  installedModels: string;
+  availableModels: string;
+  noModelsInstalledHint: string;
+  downloadModel: string;
+  repairModel: string;
+  cancelDownload: string;
+  useModel: string;
+  verifyModel: string;
+  removeModel: string;
+  activeModel: string;
+  modelInstalled: string;
+  modelCancelled: string;
+  modelActivated: string;
+  modelVerified: string;
+  modelRemoved: string;
+  statusDownloading: string;
+  statusIncomplete: string;
+  statusCorrupted: string;
+  statusIncompatible: string;
+  commercialYes: string;
+  commercialNo: string;
   // History
   historyTitle: string;
   clearHistory: string;
@@ -193,6 +215,27 @@ export const fa: ShenvisStrings = {
   gainManual: "دستی",
   gainFactor: "ضریب (۰.۲۵ تا ۴)",
   hotkeyHint: "مثال: Ctrl+Shift+Space — میانبر باید حداقل یک کلید تغییردهنده داشته باشد.",
+  installedModels: "مدل‌های نصب‌شده",
+  availableModels: "مدل‌های قابل دریافت",
+  noModelsInstalledHint: "هنوز مدلی نصب نشده است. یکی از مدل‌های زیر را دریافت کنید تا دیکته فعال شود.",
+  downloadModel: "دریافت",
+  repairModel: "تعمیر دریافت",
+  cancelDownload: "لغو دریافت",
+  useModel: "استفاده از این مدل",
+  verifyModel: "بررسی سلامت",
+  removeModel: "حذف",
+  activeModel: "فعال",
+  modelInstalled: "مدل نصب و فعال شد.",
+  modelCancelled: "دریافت لغو شد؛ فایل‌های ناقص برای ادامه نگه داشته شدند.",
+  modelActivated: "مدل فعال شد.",
+  modelVerified: "همه فایل‌ها سالم هستند.",
+  modelRemoved: "مدل حذف شد.",
+  statusDownloading: "در حال دریافت",
+  statusIncomplete: "ناقص",
+  statusCorrupted: "آسیب‌دیده",
+  statusIncompatible: "ناسازگار",
+  commercialYes: "استفاده تجاری: مجاز",
+  commercialNo: "استفاده تجاری: غیرمجاز",
   historyTitle: "تاریخچه",
   clearHistory: "پاک کردن تاریخچه",
   emptyHistory: "هنوز دیکته‌ای ثبت نشده است.",
@@ -303,6 +346,28 @@ export const en: ShenvisStrings = {
   gainManual: "Manual",
   gainFactor: "Factor (0.25–4)",
   hotkeyHint: "Example: Ctrl+Shift+Space — a shortcut needs at least one modifier.",
+  installedModels: "Installed models",
+  availableModels: "Available to download",
+  noModelsInstalledHint:
+    "No model installed yet. Download one below to enable dictation.",
+  downloadModel: "Download",
+  repairModel: "Repair download",
+  cancelDownload: "Cancel download",
+  useModel: "Use this model",
+  verifyModel: "Verify files",
+  removeModel: "Remove",
+  activeModel: "Active",
+  modelInstalled: "Model installed and activated.",
+  modelCancelled: "Download cancelled; partial files kept for resume.",
+  modelActivated: "Model activated.",
+  modelVerified: "All files verified.",
+  modelRemoved: "Model removed.",
+  statusDownloading: "Downloading",
+  statusIncomplete: "Incomplete",
+  statusCorrupted: "Corrupted",
+  statusIncompatible: "Incompatible",
+  commercialYes: "Commercial use: allowed",
+  commercialNo: "Commercial use: not allowed",
   historyTitle: "History",
   clearHistory: "Clear history",
   emptyHistory: "No dictations yet.",

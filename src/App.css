@@ -776,9 +776,48 @@ button:disabled {
 
 /* ---------- Models table ---------- */
 
+/* ---------- Models screen (TODO 67) ---------- */
+
 .models-screen {
-  max-width: 760px;
+  max-width: 42rem;
   margin: 0 auto;
+}
+
+.model-section {
+  margin: 24px 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.model-card {
+  margin-bottom: 16px;
+}
+
+.model-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.model-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.model-meta {
+  margin: 0 0 4px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* Reuses the level meter's track/fill so the two bars stay visually identical. */
+.model-progress {
+  margin: 12px 0 4px;
 }
 
 .table-card {
