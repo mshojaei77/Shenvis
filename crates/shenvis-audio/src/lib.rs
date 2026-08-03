@@ -9,6 +9,7 @@
 pub mod capture;
 pub mod convert;
 pub mod endpoint;
+pub mod preroll;
 pub mod resample;
 pub mod ring;
 pub mod vad;
@@ -16,6 +17,7 @@ pub mod vad;
 #[cfg(feature = "silero")]
 pub mod silero;
 
+pub use preroll::PreRoll;
 pub use vad::{EnergyVad, SpeechGate, Vad, VadError, FRAME_MS, FRAME_SAMPLES};
 
 #[cfg(feature = "silero")]

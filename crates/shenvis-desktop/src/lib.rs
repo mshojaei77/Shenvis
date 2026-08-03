@@ -24,7 +24,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use ringbuf::traits::Consumer;
 use shenvis_asr::engine::AsrEngine;
 use shenvis_audio::capture::{list_devices, DeviceInfo};
-use shenvis_audio::endpoint::{EndpointConfig, EndpointStateMachine};
+use shenvis_audio::endpoint::{EndpointConfig, EndpointPhase, EndpointStateMachine};
+use shenvis_audio::preroll::PreRoll;
 use shenvis_audio::resample::Resampler16k;
 use shenvis_audio::ring::AudioRingBuffer;
 use shenvis_audio::vad::{EnergyVad, SpeechGate, Vad, FRAME_MS, FRAME_SAMPLES};
@@ -223,6 +224,17 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     let mut vad_pending: Vec<f32> = Vec::with_capacity(FRAME_SAMPLES * 2);
     let mut gate = SpeechGate::default();
     let mut last_vad_prob = 0.0f32;
+    // Pre-roll sits after resampling and before the VAD/endpoint decision, so
+    // the audio that precedes detected onset can be prepended once speech is
+    // accepted (TODO 57). Without it the first phoneme is clipped.
+    let mut pre_roll = PreRoll::from_ms(endpoint_config.pre_roll_ms);
+    let mut speech_started = false;
+    // Everything handed to the engine, counted so the engine's fixed-input cap
+    // applies to pre-roll + speech, not to speech alone.
+    let mut fed_samples: usize = 0;
+    let max_fed_samples = engine
+        .max_utterance_ms()
+        .map(|ms| (ms as usize) * 16_000 / 1000);
 
     // Consume from the ring; resample; VAD; endpoint; feed engine.
     'listen: loop {
@@ -264,6 +276,18 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             // frame duration (32 ms) per frame, never by the resampler's block
             // size. Feeding the wrong block_ms silently mistunes every
             // endpoint threshold.
+            //
+            // Audio reaches the engine per VAD frame, not per resampler block,
+            // so the pre-roll snapshot can be prepended immediately before the
+            // frame that triggered speech — with no gap and no duplication.
+            // Pre-roll is fed the *whole* resampled block, while the VAD is
+            // consumed in fixed frames. At onset the newest retained samples
+            // have not been framed yet and will arrive through the frame path,
+            // so `take_before` trims exactly those — the boundary is
+            // sample-exact with no gap and no duplication.
+            if !speech_started {
+                pre_roll.push(&resampled);
+            }
             vad_pending.extend_from_slice(&resampled);
             let mut endpointed = false;
             while vad_pending.len() >= FRAME_SAMPLES {
@@ -284,13 +308,44 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
                         break 'listen;
                     }
                 }
-                if endpoint.feed(gate.update(last_vad_prob), FRAME_MS) {
+
+                let fired = endpoint.feed(gate.update(last_vad_prob), FRAME_MS);
+                let phase = endpoint.phase();
+
+                if !speech_started
+                    && matches!(phase, EndpointPhase::PreRoll | EndpointPhase::Speech)
+                {
+                    // The endpoint accepted onset. A sub-min-speech blip returns
+                    // to `Silence` and never reaches here, so rejected sounds
+                    // trigger neither ASR nor a pre-roll transfer.
+                    speech_started = true;
+                    let unframed = frame.len() + vad_pending.len();
+                    let retained = pre_roll.take_before(unframed);
+                    if !retained.is_empty() {
+                        fed_samples += retained.len();
+                        let _ = engine.push_audio(&retained);
+                    }
+                }
+
+                if speech_started {
+                    // The cap covers pre-roll + speech, so a full pre-roll
+                    // cannot push the utterance past the engine's fixed input.
+                    if let Some(limit) = max_fed_samples {
+                        if fed_samples >= limit {
+                            endpointed = true;
+                            break;
+                        }
+                    }
+                    fed_samples += frame.len();
+                    let _ = engine.push_audio(&frame);
+                }
+
+                if fired {
                     endpointed = true;
                     break;
                 }
             }
             let vad_prob = last_vad_prob;
-            let _ = engine.push_audio(&resampled);
 
             // Throttled level meter (~10 Hz).
             {
