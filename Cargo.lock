@@ -4207,7 +4207,9 @@ dependencies = [
  "chrono",
  "rusqlite",
  "serde",
+ "serde_json",
  "shenvis-asr",
+ "shenvis-core",
  "tempfile",
  "thiserror 2.0.19",
 ]

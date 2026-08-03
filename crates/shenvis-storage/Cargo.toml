@@ -9,9 +9,11 @@ description = "Shenvis storage: SQLite history (immutable raw transcripts), mode
 [dependencies]
 rusqlite.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 chrono.workspace = true
 shenvis-asr = { path = "../shenvis-asr" }
+shenvis-core = { path = "../shenvis-core" }
 
 [dev-dependencies]
 tempfile = "3"
