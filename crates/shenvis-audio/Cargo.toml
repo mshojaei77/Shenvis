@@ -8,9 +8,11 @@ description = "Shenvis audio: CPAL capture, lock-free ring buffer, downmix, resa
 
 [dependencies]
 cpal.workspace = true
+hound.workspace = true
 ringbuf.workspace = true
 rubato.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [features]
