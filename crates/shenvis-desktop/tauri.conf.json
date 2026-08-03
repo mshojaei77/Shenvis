@@ -14,10 +14,10 @@
       {
         "label": "main",
         "title": "Shenvis",
-        "width": 900,
-        "height": 640,
-        "minWidth": 720,
-        "minHeight": 520,
+        "width": 860,
+        "height": 720,
+        "minWidth": 760,
+        "minHeight": 620,
         "center": true
       }
     ],

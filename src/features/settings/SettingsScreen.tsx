@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppSettings, DeviceInfo } from "../../lib/types";
-import { getDevices, setSettings } from "../../lib/ipc";
+import { getAppStatus, getDefaultSettings, getDevices, setSettings } from "../../lib/ipc";
 import type { ShenvisStrings } from "../../i18n/strings";
 
 interface SettingsScreenProps {
@@ -25,17 +25,76 @@ function recordFromRows(rows: readonly SnippetRow[]): Record<string, string> {
   return Object.fromEntries(entries);
 }
 
+/**
+ * Normalise for search: fold Arabic Kaf/Yeh to Persian, strip ZWNJ.
+ *
+ * A Persian user typing on an Arabic keyboard layout produces ي/ك, which would
+ * otherwise fail to match the Persian ی/ک in our own strings. ZWNJ is invisible,
+ * so a query can never usefully contain it.
+ */
+function foldForSearch(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\u064a/g, "\u06cc")
+    .replace(/\u0643/g, "\u06a9")
+    .replace(/\u200c/g, "")
+    .trim();
+}
+
 export default function SettingsScreen({ settings, onSaved, strings: t }: SettingsScreenProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [snippetRows, setSnippetRows] = useState<SnippetRow[]>(() => snippetRowsFrom(settings.snippets));
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  const [query, setQuery] = useState("");
+  const [version, setVersion] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     void getDevices().then(setDevices);
+    void getAppStatus().then((s) => setVersion(s.version));
   }, []);
+
+  /**
+   * Which cards survive the search filter.
+   *
+   * Matching is done on the *visible* Persian/English labels, since that is what
+   * the user is looking at. A card matches if its title or any of its row labels
+   * matches; an empty query shows everything.
+   */
+  const cardTerms = useMemo(
+    () => ({
+      general: [
+        t.theme,
+        t.language,
+        t.zwnjPolicy,
+        t.fillerRemoval,
+        t.repeatedWordCleanup,
+        t.autoPunctuation,
+      ] as readonly string[],
+      microphone: [t.microphone, t.inputDevice, t.inputGain, t.gainFactor] as readonly string[],
+      hotkeys: [t.hotkeys, t.pushToTalkHotkey, t.toggleHotkey] as readonly string[],
+      snippets: [t.snippets, t.addSnippet] as readonly string[],
+    }),
+    [t],
+  );
+
+  const visible = useMemo(() => {
+    const q = foldForSearch(query);
+    if (q === "") {
+      return { general: true, microphone: true, hotkeys: true, snippets: true };
+    }
+    const match = (terms: readonly string[]) => terms.some((term) => foldForSearch(term).includes(q));
+    return {
+      general: match(cardTerms.general),
+      microphone: match(cardTerms.microphone),
+      hotkeys: match(cardTerms.hotkeys),
+      snippets: match(cardTerms.snippets),
+    };
+  }, [query, cardTerms]);
+
+  const nothingMatches = !visible.general && !visible.microphone && !visible.hotkeys && !visible.snippets;
 
   useEffect(() => {
     setDraft(settings);
@@ -85,18 +144,48 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
     }, 1600);
   }
 
+  /**
+   * Load the defaults into the draft. Nothing is persisted until Save, so this
+   * is reversible by navigating away — a destructive one-click wipe of the
+   * user's configuration would be worse than an extra click.
+   */
+  async function handleReset() {
+    const defaults = await getDefaultSettings();
+    setDraft(defaults);
+    setSnippetRows(snippetRowsFrom(defaults.snippets));
+    setSaveError(null);
+    setSavedNotice(false);
+  }
+
   return (
     <div className="settings-screen">
-      <h1 className="screen-title">{t.settingsTitle}</h1>
+      <div className="screen-header">
+        <h1 className="screen-title">{t.settingsTitle}</h1>
+        <input
+          className="input settings-search"
+          type="search"
+          value={query}
+          placeholder={t.searchSettings}
+          aria-label={t.searchSettings}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+      </div>
 
+      {nothingMatches && <p className="empty-note">{t.noSettingsMatch}</p>}
+
+      {visible.general && (
       <div className="card settings-card">
         <div className="setting-row">
           <label className="setting-label" htmlFor="setting-theme">
             {t.theme}
           </label>
-          <div className="segment" role="group" aria-label={t.theme}>
+          {/* A two-option choice is a radio group, not two buttons: colour alone
+              would be the only cue for assistive tech otherwise. */}
+          <div className="segment" role="radiogroup" aria-label={t.theme}>
             <button
               type="button"
+              role="radio"
+              aria-checked={draft.theme === "dark"}
               className={`segment-btn${draft.theme === "dark" ? " segment-btn-active" : ""}`}
               onClick={() => patch({ theme: "dark" })}
             >
@@ -104,6 +193,8 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
             </button>
             <button
               type="button"
+              role="radio"
+              aria-checked={draft.theme === "light"}
               className={`segment-btn${draft.theme === "light" ? " segment-btn-active" : ""}`}
               onClick={() => patch({ theme: "light" })}
             >
@@ -159,6 +250,7 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
           <input
             id="setting-filler"
             type="checkbox"
+            role="switch"
             className="switch"
             checked={draft.fillerRemoval}
             onChange={(event) => patch({ fillerRemoval: event.currentTarget.checked })}
@@ -172,6 +264,7 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
           <input
             id="setting-repeat"
             type="checkbox"
+            role="switch"
             className="switch"
             checked={draft.repeatedWordCleanup}
             onChange={(event) => patch({ repeatedWordCleanup: event.currentTarget.checked })}
@@ -185,13 +278,16 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
           <input
             id="setting-punct"
             type="checkbox"
+            role="switch"
             className="switch"
             checked={draft.autoPunctuation}
             onChange={(event) => patch({ autoPunctuation: event.currentTarget.checked })}
           />
         </div>
       </div>
+      )}
 
+      {visible.microphone && (
       <div className="card settings-card">
         <h2 className="card-title">{t.microphone}</h2>
         <div className="setting-row">
@@ -261,15 +357,19 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
               max={4}
               step={0.25}
               dir="ltr"
-              value={draft.gain.value}
+              value={draft.gain.mode === "manual" ? draft.gain.value : 1}
               onChange={(event) =>
-                patch({ gain: { mode: "manual", value: Number(event.currentTarget.value) } })
+                patch({
+                  gain: { mode: "manual", value: Number(event.currentTarget.value) },
+                })
               }
             />
           </div>
         )}
       </div>
+      )}
 
+      {visible.hotkeys && (
       <div className="card settings-card">
         <h2 className="card-title">{t.hotkeys}</h2>
         <div className="setting-row">
@@ -302,7 +402,9 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
         </div>
         <p className="empty-note">{t.hotkeyHint}</p>
       </div>
+      )}
 
+      {visible.snippets && (
       <div className="card settings-card">
         <h2 className="card-title">{t.snippets}</h2>
         {snippetRows.length === 0 && <p className="empty-note">{t.snippets}</p>}
@@ -338,10 +440,14 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
           + {t.addSnippet}
         </button>
       </div>
+      )}
 
       <div className="action-row">
         <button type="button" className="btn btn-primary" onClick={handleSave}>
           {t.saveSettings}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => void handleReset()}>
+          {t.resetDefaults}
         </button>
         {savedNotice && (
           <span className="toast inline-toast" role="status">
@@ -354,6 +460,10 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
           </span>
         )}
       </div>
+
+      <p className="settings-footer">
+        {t.appName} <span dir="ltr">{version ?? "—"}</span>
+      </p>
     </div>
   );
 }

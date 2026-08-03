@@ -144,6 +144,29 @@ export function getSettingsWarning(): Promise<string | null> {
 }
 
 /**
+ * The built-in defaults, fetched from Rust rather than duplicated here.
+ *
+ * Keeping a second copy in TypeScript means the two drift apart the next time a
+ * field is added; the fallback below is only for the browser preview, where no
+ * backend exists at all.
+ */
+export function getDefaultSettings(): Promise<AppSettings> {
+  return guarded<AppSettings>(() => invoke<AppSettings>("get_default_settings"), {
+    theme: "dark",
+    language: "fa",
+    zwnjPolicy: "keep",
+    fillerRemoval: true,
+    repeatedWordCleanup: true,
+    autoPunctuation: true,
+    snippets: {},
+    pushToTalkHotkey: "Ctrl+Shift+Space",
+    toggleHotkey: "Ctrl+Shift+Alt+Space",
+    inputDevice: null,
+    gain: { mode: "neutral" },
+  });
+}
+
+/**
  * Persist settings. Rejects with the backend's validation message when the
  * document is invalid or the write fails — in which case nothing changed, so the
  * caller must not treat its local copy as saved.

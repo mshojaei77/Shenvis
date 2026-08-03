@@ -3,8 +3,23 @@
    Theme is driven by [data-theme="dark"|"light"] on <html>.
    ========================================================================== */
 
+/* Vazirmatn (TODO 17) — bundled locally, not from a CDN.
+   The app must work fully offline (ADR-0001) and the CSP is `default-src 'self'`,
+   so a Google Fonts link would be blocked at runtime and would break the
+   no-network guarantee. One variable font file covers every weight we use. */
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-Variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --radius: 12px;
+  /* One height for every inline control, so a column of mixed selects, inputs
+     and segmented buttons does not ripple (TODO 21/24). */
+  --control-h: 44px;
   --font: "Vazirmatn", "Tahoma", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
 }
@@ -13,30 +28,36 @@
   --bg: #0f1115;
   --bg-elevated: #171a21;
   --bg-hover: #1e222b;
-  --text: #e6e9ef;
-  --text-dim: #9aa3b2;
+  /* TODO 20: brighter body text. Measured in-page against --bg: #f1f2f5 gives
+     16.88:1 (was #e6e9ef at ~15:1), well past WCAG AAA's 7:1. */
+  --text: #f1f2f5;
+  /* Secondary text was #9aa3b2; #a9b2c1 measures 8.15:1 on the card background,
+     so the 13-14px dim labels now clear AAA too. */
+  --text-dim: #a9b2c1;
   --accent: #2dd4bf;
   --accent-strong: #14b8a6;
   --accent-soft: rgba(45, 212, 191, 0.14);
+  --focus-ring: rgba(45, 212, 191, 0.45);
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.12);
   --border: #262b36;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
 [data-theme="light"] {
   --bg: #f6f7f9;
   --bg-elevated: #ffffff;
   --bg-hover: #eef0f4;
-  --text: #1c2128;
-  --text-dim: #5b6472;
+  --text: #14181f;
+  --text-dim: #4d5665;
   --accent: #0d9488;
   --accent-strong: #0f766e;
   --accent-soft: rgba(13, 148, 136, 0.12);
+  --focus-ring: rgba(13, 148, 136, 0.4);
   --danger: #dc2626;
   --danger-soft: rgba(220, 38, 38, 0.1);
   --border: #dde2ea;
-  --shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+  --shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
 }
 
 * {
@@ -52,8 +73,10 @@ body,
 body {
   margin: 0;
   font-family: var(--font);
-  font-size: 15px;
-  line-height: 1.65;
+  /* TODO 20: 16px base (was 15px) with 1.6 leading — Persian needs the extra
+     line box for descenders and ZWNJ-joined forms. */
+  font-size: 16px;
+  line-height: 1.6;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -77,9 +100,24 @@ button:disabled {
   opacity: 0.45;
 }
 
+/* TODO 21: one visible focus treatment for every interactive element.
+   `:focus-visible` rather than `:focus` so a mouse click does not leave a ring,
+   but keyboard Tab always does. */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.tab:focus-visible,
+.btn:focus-visible,
+.select:focus-visible,
+.input:focus-visible,
+.switch:focus-visible,
+.segment-btn:focus-visible,
+.mic-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
 ::selection {
@@ -142,7 +180,13 @@ button:disabled {
 .content {
   flex: 1;
   overflow-y: auto;
-  padding: 24px 28px 64px;
+  /* TODO 19: generous side padding so content never hugs the window edge. */
+  padding: 28px 32px 72px;
+  /* Reserve the scrollbar track on both sides so centred cards stay optically
+     centred, and so the layout does not shift horizontally when a screen becomes
+     tall enough to scroll. In RTL the scrollbar is on the left, which otherwise
+     pushes centred content 10px off-centre. */
+  scrollbar-gutter: stable both-edges;
 }
 
 .screen {
@@ -160,20 +204,26 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 18px 20px;
+  /* TODO 19: roomier interior (was 18px 20px). */
+  padding: 24px 32px;
 }
 
 .card-title {
-  margin: 0 0 12px;
-  font-size: 15px;
+  /* TODO 20: section titles sit clearly above their rows. */
+  margin: 0 0 16px;
+  font-size: 17px;
   font-weight: 700;
+  line-height: 1.4;
   color: var(--text);
+  letter-spacing: -0.01em;
 }
 
 .screen-title {
   margin: 0 0 20px;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
 }
 
 .screen-header {
@@ -570,20 +620,63 @@ button:disabled {
 }
 
 .settings-card {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
+  /* TODO 19: constrain the reading measure and centre it, so the panel does not
+     stretch to a 1400px-wide line on a maximised window. */
+  max-width: 42rem;
+  margin-inline: auto;
 }
 
 .setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 10px 0;
+  gap: 20px;
+  /* TODO 19: taller rows; 10px made adjacent controls feel stacked. A min-height
+     keeps the rhythm even between rows holding a 48px select and rows holding a
+     24px switch — otherwise the toggle block reads as visibly tighter. */
+  padding: 14px 0;
+  min-height: 76px;
   border-bottom: 1px solid var(--border);
 }
 
 .settings-card .setting-row:last-child {
   border-bottom: none;
+}
+
+/* TODO 22: search box in the settings header. */
+.settings-search {
+  min-width: 220px;
+  max-width: 320px;
+  flex: 0 1 auto;
+}
+
+/* TODO 22: version footer, centred under the action row. */
+.settings-footer {
+  max-width: 42rem;
+  margin: 20px auto 0;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* The settings header holds the title and the search box on one line. */
+.settings-screen .screen-header {
+  max-width: 42rem;
+  margin-inline: auto;
+  margin-bottom: 20px;
+}
+
+/* The title's own bottom margin would push it off the search box's centre line;
+   the header carries the spacing instead. */
+.settings-screen .screen-header .screen-title {
+  margin-bottom: 0;
+}
+
+/* Keep the save/reset row aligned with the cards above it. */
+.settings-screen .action-row {
+  max-width: 42rem;
+  margin-inline: auto;
 }
 
 .setting-label {
@@ -600,17 +693,41 @@ button:disabled {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 7px 12px;
+  /* TODO 19/21: bigger hit target and a visible hover. Extra inline-end room so
+     the longest Persian option (e.g. حفظ نیم‌فاصله) is not flush against the
+     native dropdown arrow. */
+  padding: 9px 14px;
+  padding-inline-end: 32px;
   color: var(--text);
-  min-width: 150px;
+  min-width: 170px;
+  height: var(--control-h);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.select:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
 }
 
 .input {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 8px 12px;
+  padding: 10px 14px;
   color: var(--text);
+  height: var(--control-h);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.input:hover {
+  border-color: var(--accent);
+}
+
+/* The UA default placeholder (#757575) measures ~4:1 on our dark background,
+   below AA. --text-dim is the audited secondary colour. */
+.input::placeholder {
+  color: var(--text-dim);
+  opacity: 1;
 }
 
 .input:focus {
@@ -619,19 +736,30 @@ button:disabled {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* TODO 24: a real segmented control — an inset track with the active thumb
+   sitting inside it, and equal-width segments so the group is symmetric. */
 .segment {
   display: inline-flex;
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
+  background: var(--bg);
+  padding: 3px;
+  gap: 3px;
+  height: var(--control-h);
 }
 
 .segment-btn {
-  background: var(--bg-elevated);
+  background: transparent;
   border: none;
-  padding: 7px 18px;
+  border-radius: 7px;
+  /* Equal basis so روشن and تیره occupy the same width. */
+  flex: 1 0 auto;
+  min-width: 72px;
+  padding: 0 16px;
   color: var(--text-dim);
   font-weight: 600;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .segment-btn:hover {
@@ -660,6 +788,11 @@ button:disabled {
   margin: 0;
 }
 
+/* TODO 21: hover feedback on the switch itself, not just the row. */
+.switch:hover {
+  border-color: var(--accent);
+}
+
 .switch::after {
   content: "";
   position: absolute;
@@ -669,7 +802,7 @@ button:disabled {
   height: 18px;
   border-radius: 50%;
   background: var(--text-dim);
-  transition: transform 0.15s ease, background 0.15s ease;
+  transition: margin-inline-start 0.15s ease, background 0.15s ease;
 }
 
 .switch:checked {
@@ -679,11 +812,13 @@ button:disabled {
 
 .switch:checked::after {
   background: #06251f;
-  transform: translateX(18px);
-}
-
-[dir="rtl"] .switch:checked::after {
-  transform: translateX(-18px);
+  /* TODO 18: `margin-inline-start` is direction-aware on its own, so the knob
+     slides toward the end of the track in both LTR and RTL with no `[dir]`
+     selector. The previous `transform: translateX()` pair was gated on
+     `[dir="rtl"] ...`, which matches *any* descendant of the RTL root — an LTR
+     subtree nested in the Persian UI got the RTL offset and the knob jumped
+     outside its track. */
+  margin-inline-start: 18px;
 }
 
 .hotkey-chip {

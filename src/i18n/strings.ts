@@ -77,6 +77,9 @@ export interface ShenvisStrings {
   gainManual: string;
   gainFactor: string;
   hotkeyHint: string;
+  searchSettings: string;
+  noSettingsMatch: string;
+  resetDefaults: string;
   // Model manager (TODO 67)
   installedModels: string;
   availableModels: string;
@@ -215,6 +218,9 @@ export const fa: ShenvisStrings = {
   gainManual: "دستی",
   gainFactor: "ضریب (۰.۲۵ تا ۴)",
   hotkeyHint: "مثال: Ctrl+Shift+Space — میانبر باید حداقل یک کلید تغییردهنده داشته باشد.",
+  searchSettings: "جست‌وجو در تنظیمات…",
+  noSettingsMatch: "تنظیمی با این عبارت پیدا نشد.",
+  resetDefaults: "بازگشت به پیش‌فرض‌ها",
   installedModels: "مدل‌های نصب‌شده",
   availableModels: "مدل‌های قابل دریافت",
   noModelsInstalledHint: "هنوز مدلی نصب نشده است. یکی از مدل‌های زیر را دریافت کنید تا دیکته فعال شود.",
@@ -346,6 +352,9 @@ export const en: ShenvisStrings = {
   gainManual: "Manual",
   gainFactor: "Factor (0.25–4)",
   hotkeyHint: "Example: Ctrl+Shift+Space — a shortcut needs at least one modifier.",
+  searchSettings: "Search settings…",
+  noSettingsMatch: "No settings match that search.",
+  resetDefaults: "Reset to defaults",
   installedModels: "Installed models",
   availableModels: "Available to download",
   noModelsInstalledHint:
