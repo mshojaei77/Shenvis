@@ -268,6 +268,26 @@ impl SettingsStore {
             })
             .optional()?)
     }
+
+    /// Make the next `save` fail, by renaming the table out from under it.
+    ///
+    /// Test-only. Renaming is used rather than filesystem permissions because
+    /// read-only flags on Windows do not reliably block an already-open SQLite
+    /// handle, which would make the test pass for the wrong reason.
+    #[doc(hidden)]
+    pub fn force_write_failure_for_tests(&mut self) {
+        let _ = self
+            .conn
+            .execute_batch("ALTER TABLE settings RENAME TO settings_hidden_for_test;");
+    }
+
+    /// Undo [`Self::force_write_failure_for_tests`].
+    #[doc(hidden)]
+    pub fn restore_after_write_failure_for_tests(&mut self) {
+        let _ = self
+            .conn
+            .execute_batch("ALTER TABLE settings_hidden_for_test RENAME TO settings;");
+    }
 }
 
 /// A successfully decoded document, possibly with individually-repaired fields.
