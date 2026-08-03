@@ -28,6 +28,13 @@ use crate::ring::AudioRingBuffer;
 /// The rate everything downstream expects: Shenava, Silero, and the goldens.
 pub const TARGET_RATE: u32 = 16_000;
 
+/// Amplitude above which `wait_for_audio` considers a frame to carry signal.
+///
+/// Two LSBs at 16-bit (≈ -84 dBFS). Above digital zero and single-bit dither, far
+/// below anything audible, so a warming-up device does not arm the recorder and
+/// the faintest real sound does.
+const WAIT_ARM_LEVEL: f32 = 2.0 / 32768.0;
+
 /// How the drain loop should behave.
 #[derive(Debug, Clone)]
 pub struct RecordingOptions {
@@ -46,6 +53,17 @@ pub struct RecordingOptions {
     /// 16 kHz mono, and a device recording at its native 48 kHz produces a file
     /// `shenvis transcribe` correctly refuses. Set false to keep device rate.
     pub resample_to_16k: bool,
+    /// Discard leading silence, and don't start the duration clock until real
+    /// audio arrives. `None` (the default) records from the first frame.
+    ///
+    /// Some devices deliver frames of exact zeros for a long time after a capture
+    /// stream opens — a Realtek array on the dev machine takes ~20 s. A fixed
+    /// five-second recording on such a device captures nothing but zeros, so this
+    /// arms on first signal instead and gives up after the timeout.
+    ///
+    /// The cost is latency the caller must show: waiting 20 s with no UI feedback
+    /// looks like a hang, which is why this is opt-in rather than the default.
+    pub wait_for_audio: Option<Duration>,
 }
 
 impl Default for RecordingOptions {
@@ -56,6 +74,7 @@ impl Default for RecordingOptions {
             idle_sleep: Duration::from_millis(5),
             silence_timeout: Some(Duration::from_secs(5)),
             resample_to_16k: true,
+            wait_for_audio: None,
         }
     }
 }
@@ -236,6 +255,10 @@ fn drain_inner(
     let mut last_audio = Instant::now();
     // Time spent deliberately paused, excluded from the stall guard below.
     let mut paused_for = Duration::ZERO;
+    // While armed, frames are read and discarded until one carries signal. The
+    // duration clock and the stall guard only begin once this clears.
+    let mut waiting_for_audio = options.wait_for_audio.is_some();
+    let mut waited_for = Duration::ZERO;
 
     loop {
         if controls.is_cancelled() {
@@ -268,7 +291,36 @@ fn drain_inner(
             }
         }
 
-        let n = consumer.pop_slice(&mut buf);
+        let mut n = consumer.pop_slice(&mut buf);
+
+        // Armed: drop frames until one carries signal, so the duration clock
+        // starts at the first real audio rather than at stream open.
+        if waiting_for_audio {
+            let timeout = options.wait_for_audio.unwrap_or_default();
+            match buf[..n].iter().position(|s| s.abs() > WAIT_ARM_LEVEL) {
+                Some(first) => {
+                    waiting_for_audio = false;
+                    last_audio = Instant::now();
+                    // Trim *within* the arming block too. Scanning the block for
+                    // signal but writing it from index 0 would keep the leading
+                    // zeros, which for a short target duration is the whole file.
+                    buf.copy_within(first..n, 0);
+                    n -= first;
+                }
+                None => {
+                    if waited_for >= timeout {
+                        // Nothing ever arrived. Distinct from a device that
+                        // delivered no frames at all, but the caller sees the same
+                        // error: there is no audio to record.
+                        return Err(RecordingError::NoAudio);
+                    }
+                    waited_for += options.idle_sleep;
+                    std::thread::sleep(options.idle_sleep);
+                    continue;
+                }
+            }
+        }
+
         if n == 0 {
             if let Some(timeout) = options.silence_timeout {
                 if written == 0 && last_audio.elapsed() >= timeout {
@@ -277,9 +329,13 @@ fn drain_inner(
             }
             if options.duration.is_some() {
                 // Guard against a stalled device holding the loop open forever:
-                // allow at most 2x the requested duration in wall time, plus
-                // however long the user deliberately paused.
-                if started.elapsed().saturating_sub(paused_for)
+                // allow at most 2x the requested duration in wall time, plus any
+                // time the user paused or we spent armed waiting for first audio.
+                // Both are deliberate holds, not a stall.
+                if started
+                    .elapsed()
+                    .saturating_sub(paused_for)
+                    .saturating_sub(waited_for)
                     > options.duration.unwrap_or_default() * 2 + Duration::from_secs(1)
                 {
                     if written == 0 {
@@ -420,6 +476,7 @@ mod tests {
             idle_sleep: Duration::from_millis(1),
             silence_timeout: Some(Duration::from_millis(200)),
             resample_to_16k: true,
+            wait_for_audio: None,
         }
     }
 
@@ -781,6 +838,147 @@ mod tests {
             "the full 0.1 s must be written; a truncated file means the stall \
              guard counted the pause"
         );
+    }
+
+    /// A device that starts silent must not burn the recording on its warm-up.
+    ///
+    /// The dev machine's Realtek array emits ~20 s of exact zeros after a capture
+    /// stream opens, so a fixed five-second recording captures nothing but zeros.
+    /// Armed with `wait_for_audio`, the clock starts at the first real frame:
+    /// the leading zeros are discarded and the file is still a full 0.1 s.
+    #[test]
+    fn wait_for_audio_discards_a_silent_warm_up() {
+        let ring = AudioRingBuffer::new(64_000);
+        let (mut producer, mut consumer) = ring.into_parts();
+
+        // 1 s of warm-up zeros, then 0.1 s of real signal.
+        producer.push_slice(&[0.0; 16_000]);
+        producer.push_slice(&[0.25; 1_600]);
+
+        let mut options = opts(0.1);
+        options.wait_for_audio = Some(Duration::from_secs(5));
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let summary = drain_quiet(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &options,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+
+        assert_eq!(summary.samples_written, 1_600, "0.1 s of real audio");
+        assert!(
+            summary.peak > 0.2,
+            "the warm-up zeros must not be in the file: peak {}",
+            summary.peak
+        );
+        assert!(!summary.is_effectively_silent());
+    }
+
+    /// Without arming, the same input records the warm-up and nothing else.
+    ///
+    /// This is the complement that makes the test above mean something: it pins
+    /// the *old* behaviour, so the option is demonstrably what changed the result.
+    #[test]
+    fn without_waiting_the_warm_up_fills_the_recording() {
+        let ring = AudioRingBuffer::new(64_000);
+        let (mut producer, mut consumer) = ring.into_parts();
+        producer.push_slice(&[0.0; 16_000]);
+        producer.push_slice(&[0.25; 1_600]);
+
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let summary = drain_quiet(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &opts(0.1), // wait_for_audio: None
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+
+        assert_eq!(summary.samples_written, 1_600);
+        assert_eq!(summary.peak, 0.0, "all zeros — the warm-up");
+        assert!(summary.is_effectively_silent());
+    }
+
+    /// Dither must not arm the recorder: ±1 LSB is not audio.
+    #[test]
+    fn dither_does_not_arm_the_wait() {
+        let ring = AudioRingBuffer::new(64_000);
+        let (mut producer, mut consumer) = ring.into_parts();
+        let one_lsb = 1.0 / 32768.0;
+        // A warm-up that is not exactly zero, but carries no signal.
+        producer.push_slice(&vec![one_lsb; 16_000]);
+        producer.push_slice(&[0.25; 1_600]);
+
+        let mut options = opts(0.1);
+        options.wait_for_audio = Some(Duration::from_secs(5));
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let summary = drain_quiet(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &options,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+
+        assert!(
+            summary.peak > 0.2,
+            "dither must be discarded like silence: peak {}",
+            summary.peak
+        );
+    }
+
+    /// A device that is silent forever fails rather than hanging.
+    #[test]
+    fn wait_for_audio_times_out_on_a_permanently_silent_device() {
+        let ring = AudioRingBuffer::new(64_000);
+        let (mut producer, mut consumer) = ring.into_parts();
+        producer.push_slice(&[0.0; 32_000]);
+
+        let mut options = opts(0.1);
+        options.wait_for_audio = Some(Duration::from_millis(200));
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let err = drain_quiet(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &options,
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        assert!(matches!(err, RecordingError::NoAudio), "{err}");
+    }
+
+    /// Cancelling while armed must be honoured immediately.
+    #[test]
+    fn cancel_works_while_waiting_for_audio() {
+        let ring = AudioRingBuffer::new(64_000);
+        let (mut producer, mut consumer) = ring.into_parts();
+        producer.push_slice(&[0.0; 32_000]);
+
+        let mut options = opts(0.1);
+        options.wait_for_audio = Some(Duration::from_secs(30));
+        let control = RecordingControl::new();
+        control.cancel();
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let err = drain_controlled(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &options,
+            &control,
+            &mut no_progress(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, RecordingError::Cancelled), "{err}");
     }
 
     #[test]

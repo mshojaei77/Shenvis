@@ -88,6 +88,7 @@ fn opts(secs: f64, rate_in: u32) -> RecordingOptions {
         idle_sleep: Duration::from_millis(1),
         silence_timeout: Some(Duration::from_millis(400)),
         resample_to_16k: true,
+        wait_for_audio: None,
     }
 }
 
