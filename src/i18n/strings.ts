@@ -102,6 +102,15 @@ export interface ShenvisStrings {
   statusIncompatible: string;
   commercialYes: string;
   commercialNo: string;
+  // Settings search aliases (TODO 45). Not shown anywhere: extra keywords that
+  // should find a card even though they are not one of its visible labels — the
+  // acceptance queries `hotkey` and `مدل` match no label on their own, and a
+  // user types the word they know, not the word we happened to print.
+  searchAliasGeneral: string;
+  searchAliasMicrophone: string;
+  searchAliasHotkeys: string;
+  searchAliasSnippets: string;
+  searchSeeModels: string;
   // Microphone test (TODO 55)
   micTestTitle: string;
   micTestHint: string;
@@ -260,6 +269,17 @@ export const fa: ShenvisStrings = {
   statusIncompatible: "ناسازگار",
   commercialYes: "استفاده تجاری: مجاز",
   commercialNo: "استفاده تجاری: غیرمجاز",
+  // Aliases include the English words a bilingual user reaches for on a Persian
+  // UI (hotkey, shortcut, mic) and the Persian words we never printed (مدل,
+  // پوسته, صدا), so the term they know finds the card either way.
+  searchAliasGeneral: "عمومی ظاهر پوسته تم زبان نیم‌فاصله املا نقطه‌گذاری theme language general appearance",
+  searchAliasMicrophone: "صدا ورودی بهره میکروفن دستگاه آزمایش mic microphone audio input device gain test",
+  searchAliasHotkeys: "میانبر کلید صفحه‌کلید فشار و صحبت hotkey shortcut key keyboard push to talk",
+  searchAliasSnippets: "قطعه کوتاه‌نوشت جایگزینی متن snippet expansion replacement",
+  // `مدل` is one of the acceptance queries but models are a separate tab, not a
+  // settings card. Pointing there is honest; silently matching an unrelated card
+  // would not be.
+  searchSeeModels: "تنظیمات مدل در برگهٔ «مدل‌ها» است.",
   micTestTitle: "آزمایش میکروفون",
   micTestHint:
     "پس از شمارش سه‌ثانیه‌ای، پنج ثانیه با میکروفون و بهرهٔ ذخیره‌شده ضبط می‌شود. این ضبط در تاریخچه ذخیره نمی‌شود.",
@@ -413,6 +433,11 @@ export const en: ShenvisStrings = {
   statusIncompatible: "Incompatible",
   commercialYes: "Commercial use: allowed",
   commercialNo: "Commercial use: not allowed",
+  searchAliasGeneral: "general appearance theme language zwnj spelling punctuation عمومی ظاهر پوسته زبان نیم‌فاصله",
+  searchAliasMicrophone: "mic microphone audio input device gain test صدا ورودی بهره میکروفن دستگاه آزمایش",
+  searchAliasHotkeys: "hotkey shortcut key keyboard push to talk میانبر کلید صفحه‌کلید",
+  searchAliasSnippets: "snippet expansion replacement text قطعه کوتاه‌نوشت جایگزینی",
+  searchSeeModels: "Model settings live in the Models tab.",
   micTestTitle: "Microphone test",
   micTestHint:
     "After a three-second countdown, records five seconds using your saved microphone and gain. This recording is never added to history.",

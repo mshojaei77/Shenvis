@@ -26,6 +26,12 @@ function recordFromRows(rows: readonly SnippetRow[]): Record<string, string> {
   return Object.fromEntries(entries);
 }
 
+const CARDS = ["general", "microphone", "hotkeys", "snippets"] as const;
+type CardId = (typeof CARDS)[number];
+
+/** Queries that mean "models", which are a tab of their own, not a settings card. */
+const MODEL_TERMS = ["model", "مدل", "موتور", "engine"] as const;
+
 /**
  * Normalise for search: fold Arabic Kaf/Yeh to Persian, strip ZWNJ.
  *
@@ -61,12 +67,13 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
   /**
    * Which cards survive the search filter.
    *
-   * Matching is done on the *visible* Persian/English labels, since that is what
-   * the user is looking at. A card matches if its title or any of its row labels
-   * matches; an empty query shows everything.
+   * Terms are the *visible* labels plus one hidden alias string per card, so the
+   * word the user reaches for finds the card even when we printed a different one
+   * (`hotkey` against a card titled «میانبرها»). An empty query shows everything.
    */
-  const cardTerms = useMemo(
-    () => ({
+  const visible = useMemo(() => {
+    const q = foldForSearch(query);
+    const terms: Record<CardId, readonly string[]> = {
       general: [
         t.theme,
         t.language,
@@ -74,29 +81,29 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
         t.fillerRemoval,
         t.repeatedWordCleanup,
         t.autoPunctuation,
-      ] as readonly string[],
-      microphone: [t.microphone, t.inputDevice, t.inputGain, t.gainFactor] as readonly string[],
-      hotkeys: [t.hotkeys, t.pushToTalkHotkey, t.toggleHotkey] as readonly string[],
-      snippets: [t.snippets, t.addSnippet] as readonly string[],
-    }),
-    [t],
-  );
-
-  const visible = useMemo(() => {
-    const q = foldForSearch(query);
-    if (q === "") {
-      return { general: true, microphone: true, hotkeys: true, snippets: true };
-    }
-    const match = (terms: readonly string[]) => terms.some((term) => foldForSearch(term).includes(q));
-    return {
-      general: match(cardTerms.general),
-      microphone: match(cardTerms.microphone),
-      hotkeys: match(cardTerms.hotkeys),
-      snippets: match(cardTerms.snippets),
+        t.searchAliasGeneral,
+      ],
+      microphone: [
+        t.microphone,
+        t.inputDevice,
+        t.inputGain,
+        t.gainFactor,
+        t.micTestOpen,
+        t.searchAliasMicrophone,
+      ],
+      hotkeys: [t.hotkeys, t.pushToTalkHotkey, t.toggleHotkey, t.searchAliasHotkeys],
+      snippets: [t.snippets, t.addSnippet, t.searchAliasSnippets],
     };
-  }, [query, cardTerms]);
+    const hit = (ts: readonly string[]) => q === "" || ts.some((s) => foldForSearch(s).includes(q));
+    return Object.fromEntries(CARDS.map((c) => [c, hit(terms[c])])) as Record<CardId, boolean>;
+  }, [query, t]);
 
-  const nothingMatches = !visible.general && !visible.microphone && !visible.hotkeys && !visible.snippets;
+  const nothingMatches = CARDS.every((c) => !visible[c]);
+
+  // `مدل` is a fair settings query, but models live in their own tab: point there
+  // rather than leaving the user at a bare "no match".
+  const suggestModels =
+    nothingMatches && MODEL_TERMS.some((s) => foldForSearch(s).includes(foldForSearch(query)));
 
   useEffect(() => {
     setDraft(settings);
@@ -173,7 +180,8 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
         />
       </div>
 
-      {nothingMatches && <p className="empty-note">{t.noSettingsMatch}</p>}
+      {suggestModels && <p className="empty-note">{t.searchSeeModels}</p>}
+      {nothingMatches && !suggestModels && <p className="empty-note">{t.noSettingsMatch}</p>}
 
       {visible.general && (
       <div className="card settings-card">
