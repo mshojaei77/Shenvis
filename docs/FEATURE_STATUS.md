@@ -84,8 +84,8 @@ feature — noted in the table.
 | 64 | High accuracy Whisper models | F-ASR-098, F-ASR-099 | SCAFFOLDED |
 | 65 | Faster lighter models option | F-ASR-100, F-ASR-101 | SCAFFOLDED |
 | 66 | Quantized models for speed | F-MODEL-248 | SCAFFOLDED |
-| 67 | Offline model downloads | F-MODEL-239 | PLANNED |
-| 68 | Model manager | F-MODEL-239, F-MODEL-242 | SCAFFOLDED |
+| 67 | Offline model downloads | F-MODEL-239 | SCAFFOLDED |
+| 68 | Model manager | F-MODEL-239, F-MODEL-242 | IMPLEMENTED |
 | 69 | Update notifications | F-MODEL-243 | PLANNED |
 | 70 | Auto-updates | F-REL-279 | PLANNED |
 | 71 | Error logging | F-PRIV-261 | SCAFFOLDED |
@@ -116,16 +116,16 @@ feature — noted in the table.
 | 96 | Alternative suggestions | F-ASR-113, F-UX-206 | PLANNED |
 | 97 | Undo last dictation | F-DESKTOP-036, F-INS-190 | IMPLEMENTED |
 | 98 | History of recent dictations | F-UX-207, F-UX-212 | IMPLEMENTED |
-| 99 | Searchable settings | F-UI-045 | SCAFFOLDED |
+| 99 | Searchable settings | F-UI-045 | IMPLEMENTED |
 | 100 | One-tool simplicity / advanced mode | F-UX-199, F-UX-200 | SCAFFOLDED |
 
 ## Totals
 
 | Status | Count |
 |--------|-------|
-| IMPLEMENTED | 27 |
-| SCAFFOLDED | 25 |
-| PLANNED | 48 |
+| IMPLEMENTED | 29 |
+| SCAFFOLDED | 24 |
+| PLANNED | 47 |
 | **Total** | **100** |
 
 Implemented features cover the audio pipeline, Persian text pipeline,
