@@ -29,6 +29,7 @@ use shenvis_audio::endpoint::{EndpointConfig, EndpointPhase, EndpointStateMachin
 use shenvis_audio::preroll::PreRoll;
 use shenvis_audio::resample::Resampler16k;
 use shenvis_audio::ring::AudioRingBuffer;
+use std::str::FromStr;
 // `Vad` methods are reached through `Box<dyn Vad>`, so the trait itself does not
 // need to be in scope here; `vad_backend` owns backend selection.
 use shenvis_audio::vad::{SpeechGate, FRAME_MS, FRAME_SAMPLES};
@@ -38,13 +39,14 @@ use shenvis_core::events::{
     EVENT_FINAL, EVENT_HISTORY_CHANGED, EVENT_PARTIAL, EVENT_STATE_CHANGED,
 };
 use shenvis_core::session::DictationSession;
-use shenvis_core::settings::AppSettings;
+use shenvis_core::settings::{AppSettings, GainSetting};
 use shenvis_core::status::AppStatus;
 use shenvis_nlp::pipeline::TextPipeline;
 use shenvis_nlp::raw::RawTranscript;
 use shenvis_platform::insert::ClipboardFirstInserter;
 use shenvis_storage::history::{HistoryStore, TranscriptRecord};
 use shenvis_storage::registry::{catalogue, RegistryModel};
+use shenvis_storage::{LoadedSettings, SettingsStore};
 
 /// Managed application state. Shared with worker threads via `Arc`.
 pub struct AppState {
@@ -64,6 +66,11 @@ pub struct AppState {
     last_level_emit: Mutex<Instant>,
     /// Latest VAD diagnostics, published by the dictation worker (TODO 71).
     pub vad_diagnostics: vad_backend::VadDiagnosticsCell,
+    /// Persisted settings store — the same SQLite file the CLI uses.
+    pub settings_store: Mutex<SettingsStore>,
+    /// Warning from the startup load (corrupt document, migration, bad field),
+    /// surfaced to the UI. `None` when the load was clean.
+    pub settings_warning: Mutex<Option<String>>,
 }
 
 fn unix_now() -> u64 {
@@ -74,10 +81,17 @@ fn unix_now() -> u64 {
 }
 
 impl AppState {
-    fn new(history: HistoryStore) -> Self {
+    /// Build state from an already-loaded settings document.
+    ///
+    /// Settings are loaded by the caller *before* this runs, so every runtime
+    /// service constructed afterwards sees the user's real configuration rather
+    /// than defaults it has to be told about later.
+    fn new(history: HistoryStore, settings_store: SettingsStore, loaded: LoadedSettings) -> Self {
+        // Compute the warning before moving the settings out of `loaded`.
+        let warning = loaded.warning();
         Self {
             session: Mutex::new(None),
-            settings: RwLock::new(AppSettings::default()),
+            settings: RwLock::new(loaded.settings),
             history: Mutex::new(history),
             engine: Mutex::new(None),
             last_inserted: Mutex::new(None),
@@ -86,6 +100,8 @@ impl AppState {
             cancel_requested: AtomicBool::new(false),
             last_level_emit: Mutex::new(Instant::now() - Duration::from_secs(1)),
             vad_diagnostics: vad_backend::VadDiagnosticsCell::default(),
+            settings_store: Mutex::new(settings_store),
+            settings_warning: Mutex::new(warning),
         }
     }
 }
@@ -165,7 +181,19 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     let ring = AudioRingBuffer::new(48_000 * 4); // 4 s @ 48k
     let (producer, mut consumer) = ring.into_parts();
 
-    let capture = shenvis_audio::capture::open_capture_stream(None, producer);
+    // Use the *persisted* device and gain, so a restart keeps dictating through
+    // the microphone the user chose.
+    let (device_pref, gain_pref) = {
+        let s = state.settings.read().unwrap();
+        (s.input_device.clone(), s.gain)
+    };
+    let input_gain = shenvis_audio::InputGain::new(match gain_pref {
+        GainSetting::Neutral => shenvis_audio::GainMode::Neutral,
+        GainSetting::Quiet => shenvis_audio::GainMode::Quiet,
+        GainSetting::Manual(f) => shenvis_audio::GainMode::Manual(f),
+    });
+
+    let capture = shenvis_audio::capture::open_capture_stream(device_pref.as_deref(), producer);
     let (stream, err_rx, sample_rate) = match capture {
         Ok(v) => v,
         Err(e) => {
@@ -282,7 +310,7 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
         }
         while pending.len() >= chunk_size {
             let block: Vec<f32> = pending.drain(..chunk_size).collect();
-            let resampled = match resampler.process(&block) {
+            let mut resampled = match resampler.process(&block) {
                 Ok(r) => r,
                 Err(e) => {
                     let _ = app.emit(
@@ -295,6 +323,10 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
                     break 'listen;
                 }
             };
+            // Gain is applied on this worker thread, after resampling and before
+            // the VAD sees the samples — never in the CPAL callback (ADR-0002).
+            let _gain_report = input_gain.apply(&mut resampled);
+            let resampled = resampled;
             // VAD runs on fixed 512-sample frames; the endpoint advances by one
             // frame duration (32 ms) per frame, never by the resampler's block
             // size. Feeding the wrong block_ms silently mistunes every
@@ -577,10 +609,65 @@ fn get_settings(state: State<'_, Arc<AppState>>) -> AppSettings {
     state.settings.read().unwrap().clone()
 }
 
+/// Warning raised while loading settings at startup, if any.
+///
+/// Exposed as a command rather than only an event so the UI can show it even if
+/// it mounts after startup emitted.
 #[tauri::command]
-fn set_settings(state: State<'_, Arc<AppState>>, settings: AppSettings) -> Result<(), String> {
-    let mut guard = state.settings.write().unwrap();
-    *guard = settings;
+fn get_settings_warning(state: State<'_, Arc<AppState>>) -> Option<String> {
+    state.settings_warning.lock().unwrap().clone()
+}
+
+/// Validate, persist, then adopt — in that order.
+///
+/// A rejected or unwritable document leaves both the database and `AppState`
+/// untouched, and shortcuts are re-registered only after the write succeeds. Any
+/// other order risks the app running on settings that are not what is stored.
+#[tauri::command]
+fn set_settings(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    settings: AppSettings,
+) -> Result<(), String> {
+    // 1. Reject before touching anything. `save` validates too; doing it here
+    //    keeps the error message identical whether or not a store is present.
+    if let Err(issues) = settings.validate() {
+        return Err(issues
+            .iter()
+            .map(|i| format!("{}: {}", i.field, i.message))
+            .collect::<Vec<_>>()
+            .join("; "));
+    }
+
+    // 2. Persist. On failure the in-memory settings are deliberately not
+    //    updated: the user would otherwise see a change that vanishes on
+    //    restart.
+    {
+        let mut store = state.settings_store.lock().unwrap();
+        store.save(&settings).map_err(|e| e.to_string())?;
+    }
+
+    // 3. Adopt.
+    let previous = {
+        let mut guard = state.settings.write().unwrap();
+        let previous = guard.clone();
+        *guard = settings.clone();
+        previous
+    };
+
+    // 4. Re-register shortcuts only now. If the OS refuses the new accelerators,
+    //    roll the in-memory value back so state and behaviour stay consistent —
+    //    the stored document is still the new one, and the next start will report
+    //    the same registration failure rather than silently disagreeing.
+    if previous.push_to_talk_hotkey != settings.push_to_talk_hotkey
+        || previous.toggle_hotkey != settings.toggle_hotkey
+    {
+        if let Err(e) = reregister_shortcuts(&app, &settings) {
+            *state.settings.write().unwrap() = previous.clone();
+            let _ = reregister_shortcuts(&app, &previous);
+            return Err(format!("shortcut rejected by the system: {e}"));
+        }
+    }
     Ok(())
 }
 
@@ -590,8 +677,35 @@ fn set_settings(state: State<'_, Arc<AppState>>, settings: AppSettings) -> Resul
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let history = HistoryStore::open(&history_path()).expect("open history db");
-    let state = Arc::new(AppState::new(history));
+    // Settings load FIRST, before any runtime service exists. The microphone,
+    // VAD, language/RTL direction, hotkeys, theme and NLP policies all derive
+    // from this document, so loading it after constructing services would mean
+    // starting on defaults and reconfiguring — visibly, on every launch.
+    let db = database_path();
+    let settings_store = SettingsStore::open(&db).expect("open settings db");
+    let loaded = settings_store.load().unwrap_or_else(|e| {
+        // A store that cannot even be read must not stop the app from starting.
+        eprintln!("[shenvis] settings unreadable ({e}); starting with defaults");
+        LoadedSettings {
+            settings: AppSettings::default(),
+            origin: shenvis_storage::SettingsOrigin::RecoveredToDefaults,
+            issues: Vec::new(),
+        }
+    });
+    if let Some(warning) = loaded.warning() {
+        eprintln!("[shenvis] {warning}");
+    }
+    eprintln!(
+        "[shenvis] settings: origin={:?} language={:?} ({}) device={:?}",
+        loaded.origin,
+        loaded.settings.language,
+        loaded.settings.language.direction(),
+        loaded.settings.input_device
+    );
+
+    let history = HistoryStore::open(&db).expect("open history db");
+    let startup_settings = loaded.settings.clone();
+    let state = Arc::new(AppState::new(history, settings_store, loaded));
 
     // Discover an installed ASR model at startup so the first dictation does not
     // pay the model-load cost. A missing model is not fatal: dictation reports
@@ -627,10 +741,12 @@ pub fn run() {
             get_devices,
             get_vad_diagnostics,
             get_settings,
+            get_settings_warning,
             set_settings,
         ])
-        .setup(|app| {
-            register_shortcuts(app);
+        .setup(move |app| {
+            // Register the *persisted* accelerators, not hard-coded ones.
+            register_shortcuts(app, &startup_settings);
             build_tray(app)?;
             Ok(())
         })
@@ -651,37 +767,64 @@ pub fn run() {
         });
 }
 
-fn history_path() -> std::path::PathBuf {
+/// One SQLite file for history *and* settings, shared with the CLI.
+///
+/// Kept at the historical filename so an existing install keeps its transcripts;
+/// the settings tables are additive.
+fn database_path() -> std::path::PathBuf {
     let dir = dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
     dir.join("shenvis").join("shenvis-history.db")
 }
 
-fn register_shortcuts(app: &tauri::App) {
-    let ptt = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
-    let toggle = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT),
-        Code::Space,
-    );
-    let cancel = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Backspace);
-    let undo = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyZ);
+/// Parse a persisted accelerator into a plugin `Shortcut`.
+///
+/// `Shortcut: FromStr` is the authority on what the OS will accept;
+/// [`shenvis_core::settings::validate_shortcut`] only rejects obvious nonsense
+/// early so a bad value never reaches the database.
+fn parse_shortcut(spec: &str) -> Result<Shortcut, String> {
+    Shortcut::from_str(spec).map_err(|e| format!("{spec:?}: {e}"))
+}
 
-    // Push-to-talk: hold to talk, release to commit (TODO 33).
-    let result = app
-        .global_shortcut()
+/// Fixed accelerators for cancel and undo.
+///
+/// Not user-configurable yet, so they stay literal rather than pretending to be
+/// settings-driven.
+fn fixed_shortcuts() -> (Shortcut, Shortcut) {
+    (
+        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Backspace),
+        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyZ),
+    )
+}
+
+/// Register push-to-talk and toggle from `settings`, replacing any previous pair.
+///
+/// Not generic over `Runtime`: the command handlers it wires up take the concrete
+/// `AppHandle`, so a generic signature would not compile against them.
+///
+/// Returns `Err` when the OS refuses an accelerator (already claimed by another
+/// application, for instance), which is what lets `set_settings` roll back rather
+/// than leave the app with no working hotkey.
+fn reregister_shortcuts(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
+    let ptt = parse_shortcut(&settings.push_to_talk_hotkey)?;
+    let toggle = parse_shortcut(&settings.toggle_hotkey)?;
+
+    let manager = app.global_shortcut();
+    // Unregister by value; ignore failures for shortcuts that were never
+    // registered (first call, or a previous registration that itself failed).
+    let _ = manager.unregister(ptt);
+    let _ = manager.unregister(toggle);
+
+    manager
         .on_shortcut(ptt, |app, _shortcut, event| {
             if event.state() == ShortcutState::Pressed {
                 let _ = start_dictation(app.clone(), app.state(), DictationMode::Hold);
             } else {
                 let _ = stop_dictation(app.state());
             }
-        });
-    if let Err(e) = result {
-        eprintln!("[shenvis] PTT shortcut Ctrl+Shift+Space unavailable (already in use?): {e}");
-    }
+        })
+        .map_err(|e| format!("push-to-talk {:?}: {e}", settings.push_to_talk_hotkey))?;
 
-    // Toggle mode (TODO 34).
-    let result = app
-        .global_shortcut()
+    manager
         .on_shortcut(toggle, |app, _shortcut, event| {
             if event.state() != ShortcutState::Pressed {
                 return;
@@ -692,10 +835,22 @@ fn register_shortcuts(app: &tauri::App) {
             } else {
                 let _ = start_dictation(app.clone(), app.state(), DictationMode::Toggle);
             }
-        });
-    if let Err(e) = result {
-        eprintln!("[shenvis] Toggle shortcut Ctrl+Shift+Alt+Space unavailable: {e}");
+        })
+        .map_err(|e| format!("toggle {:?}: {e}", settings.toggle_hotkey))?;
+
+    Ok(())
+}
+
+/// Startup registration: the persisted pair plus the fixed cancel/undo keys.
+///
+/// A shortcut the OS refuses is reported and skipped — the app still starts,
+/// because losing a hotkey is not a reason to fail to launch.
+fn register_shortcuts(app: &tauri::App, settings: &AppSettings) {
+    if let Err(e) = reregister_shortcuts(app.handle(), settings) {
+        eprintln!("[shenvis] shortcut unavailable (already in use?): {e}");
     }
+
+    let (cancel, undo) = fixed_shortcuts();
 
     // Cancel current dictation (TODO 35).
     let result = app

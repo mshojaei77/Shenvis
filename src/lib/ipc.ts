@@ -85,9 +85,27 @@ export function getSettings(): Promise<AppSettings> {
     snippets: {},
     pushToTalkHotkey: "",
     toggleHotkey: "",
+    inputDevice: null,
+    gain: { mode: "neutral" },
   });
 }
 
+/**
+ * Warning raised while loading settings at startup — corrupt document, migration,
+ * or a field that fell back to its default. `null` when the load was clean.
+ */
+export function getSettingsWarning(): Promise<string | null> {
+  return guarded<string | null>(
+    () => invoke<string | null>("get_settings_warning"),
+    null,
+  );
+}
+
+/**
+ * Persist settings. Rejects with the backend's validation message when the
+ * document is invalid or the write fails — in which case nothing changed, so the
+ * caller must not treat its local copy as saved.
+ */
 export function setSettings(settings: AppSettings): Promise<void> {
   return guarded<void>(() => invoke<void>("set_settings", { settings }), undefined);
 }

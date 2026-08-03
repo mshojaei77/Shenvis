@@ -64,6 +64,8 @@ export interface ShenvisStrings {
   snippetValuePlaceholder: string;
   saveSettings: string;
   saved: string;
+  saveFailed: string;
+  settingsWarning: string;
   // History
   historyTitle: string;
   clearHistory: string;
@@ -168,6 +170,8 @@ export const fa: ShenvisStrings = {
   snippetValuePlaceholder: "متن کامل…",
   saveSettings: "ذخیره تنظیمات",
   saved: "ذخیره شد",
+  saveFailed: "ذخیره نشد",
+  settingsWarning: "هشدار تنظیمات",
   historyTitle: "تاریخچه",
   clearHistory: "پاک کردن تاریخچه",
   emptyHistory: "هنوز دیکته‌ای ثبت نشده است.",
@@ -266,6 +270,8 @@ export const en: ShenvisStrings = {
   snippetValuePlaceholder: "Full text…",
   saveSettings: "Save settings",
   saved: "Saved",
+  saveFailed: "Not saved",
+  settingsWarning: "Settings warning",
   historyTitle: "History",
   clearHistory: "Clear history",
   emptyHistory: "No dictations yet.",

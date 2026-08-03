@@ -59,7 +59,17 @@ export interface AppSettings {
   snippets: Record<string, string>;
   pushToTalkHotkey: string;
   toggleHotkey: string;
+  /** Preferred input device name; null means the system default. */
+  inputDevice: string | null;
+  /** Input gain policy (serde-tagged from Rust). */
+  gain: GainSetting;
 }
+
+/** Mirrors `shenvis_core::settings::GainSetting`. */
+export type GainSetting =
+  | { mode: "neutral" }
+  | { mode: "quiet" }
+  | { mode: "manual"; value: number };
 
 /* ---------- Event payloads ---------- */
 

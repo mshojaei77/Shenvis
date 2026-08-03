@@ -529,6 +529,28 @@ button:disabled {
   border-color: var(--border);
 }
 
+/* Failed save / settings warning. Uses the existing danger tokens so both
+   themes stay consistent. */
+.error-toast {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.banner {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.banner-warning {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

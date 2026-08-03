@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getSettings } from "./lib/ipc";
+import { getSettings, getSettingsWarning } from "./lib/ipc";
 import { getStrings } from "./i18n/strings";
 import type { AppSettings } from "./lib/types";
 import DictationScreen from "./features/dictation/DictationScreen";
@@ -22,6 +22,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   snippets: {},
   pushToTalkHotkey: "",
   toggleHotkey: "",
+  inputDevice: null,
+  gain: { mode: "neutral" },
 };
 
 type TabId = "dictation" | "settings" | "history" | "models" | "diagnostics";
@@ -29,6 +31,7 @@ type TabId = "dictation" | "settings" | "history" | "models" | "diagnostics";
 function App() {
   const [activeTab, setActiveTab] = useState<TabId>("dictation");
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [settingsWarning, setSettingsWarning] = useState<string | null>(null);
   const [onboardingDone, setOnboardingDone] = useState<boolean>(() => {
     try {
       return localStorage.getItem(ONBOARDING_KEY) === "1";
@@ -39,6 +42,9 @@ function App() {
 
   useEffect(() => {
     void getSettings().then(setSettings);
+    // Surface a startup load problem (corrupt document, migration, field
+    // fallback) rather than silently running on something the user did not pick.
+    void getSettingsWarning().then(setSettingsWarning);
   }, []);
 
   const resolved: AppSettings = settings ?? DEFAULT_SETTINGS;
@@ -92,6 +98,11 @@ function App() {
       </header>
 
       <main className="content">
+        {settingsWarning !== null && (
+          <div className="banner banner-warning" role="alert">
+            {strings.settingsWarning}: {settingsWarning}
+          </div>
+        )}
         <div className={`screen ${activeTab === "dictation" ? "screen-active" : ""}`}>
           <DictationScreen strings={strings} />
         </div>

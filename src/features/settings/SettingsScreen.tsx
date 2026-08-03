@@ -29,6 +29,7 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [snippetRows, setSnippetRows] = useState<SnippetRow[]>(() => snippetRowsFrom(settings.snippets));
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -57,7 +58,17 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
       ...draft,
       snippets: recordFromRows(snippetRows),
     };
-    await setSettings(next);
+    // A rejected or unwritable document must not be reported as saved: the
+    // backend leaves both the database and its own state unchanged, so claiming
+    // success here would show the user a value that vanishes on restart.
+    try {
+      await setSettings(next);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : String(e));
+      setSavedNotice(false);
+      return;
+    }
+    setSaveError(null);
     onSaved(next);
     setSavedNotice(true);
     if (noticeTimerRef.current !== null) {
@@ -235,6 +246,11 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
         {savedNotice && (
           <span className="toast inline-toast" role="status">
             {t.saved}
+          </span>
+        )}
+        {saveError !== null && (
+          <span className="toast inline-toast error-toast" role="alert">
+            {t.saveFailed}: {saveError}
           </span>
         )}
       </div>
