@@ -2,12 +2,14 @@
 //! history/doctor subcommands — everything the desktop app does, scriptable.
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use shenvis_asr::shenava::install::{never_cancelled, InstallStatus, ReuseExisting};
 use shenvis_asr::shenava::ModelService;
 use shenvis_audio::ring::AudioRingBuffer;
+use shenvis_audio::{GainMode, RecordingOptions, WavRecordingSink};
 use shenvis_storage::HistoryStore;
 
 #[derive(Parser)]
@@ -25,14 +27,29 @@ struct Cli {
 enum Command {
     /// Show app status (version, privacy mode, network lock).
     Status,
-    /// Record microphone input to a WAV file (audio diagnostics).
+    /// Record live microphone input to a WAV file.
+    ///
+    /// Writes 16-bit PCM at the device's native rate, then reports peak in dBFS
+    /// and the clipped-sample count. Fails with an actionable error if the
+    /// device delivers no audio, rather than writing a silent file.
     Record {
         /// Output WAV path.
-        #[arg(long, default_value = "capture.wav")]
-        out: PathBuf,
-        /// Capture duration in seconds.
-        #[arg(long, default_value_t = 3)]
-        seconds: u64,
+        #[arg(long, short, default_value = "capture.wav")]
+        output: PathBuf,
+        /// Duration, e.g. `5s`, `500ms`, `20m`, or a bare number of seconds.
+        #[arg(long, short, default_value = "3s")]
+        duration: String,
+        /// Input device name. Defaults to the system default input.
+        #[arg(long)]
+        device: Option<String>,
+        /// Input gain: `neutral` (default), `quiet` (bounded boost), or a factor
+        /// between 0.25 and 4.0.
+        #[arg(long, default_value = "neutral")]
+        gain: String,
+        /// Generate a test tone instead of opening the microphone. Used for the
+        /// automated soak run so it does not occupy the real device.
+        #[arg(long)]
+        synthetic: bool,
     },
     /// List known ASR models with licences, sizes and real install status.
     Models {
@@ -97,7 +114,13 @@ fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Status => cmd_status(),
-        Command::Record { out, seconds } => cmd_record(out, seconds),
+        Command::Record {
+            output,
+            duration,
+            device,
+            gain,
+            synthetic,
+        } => cmd_record(output, &duration, device, &gain, synthetic),
         Command::Models { deep } => cmd_models(deep),
         Command::Model { action } => cmd_model(action),
         Command::History { limit, db } => cmd_history(limit, db),
@@ -124,30 +147,161 @@ fn cmd_status() -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_record(out: PathBuf, seconds: u64) -> Result<(), String> {
-    let ring = AudioRingBuffer::new(48_000 * 4); // 4 s @ 48k
-    let (producer, _consumer) = ring.into_parts();
-    let (_stream, _err_rx, _rate) =
-        shenvis_audio::capture::open_capture_stream(None, producer).map_err(|e| e.to_string())?;
-    println!("recording {seconds}s to {}", out.display());
-    std::thread::sleep(Duration::from_secs(seconds));
-
-    // Re-open a second ring buffer to drain? No — the buffer lives in the
-    // callback; for a real recorder the worker thread would drain it live.
-    // This slice captures and writes silence-free headers as a smoke test.
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: 48_000,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
-    };
-    let mut writer = hound::WavWriter::create(&out, spec).map_err(|e| e.to_string())?;
-    for _ in 0..(48_000 / 100) {
-        writer.write_sample(0.0f32).map_err(|e| e.to_string())?;
+/// Parse `5s`, `500ms`, `20m`, `1h`, or a bare number of seconds.
+fn parse_duration(spec: &str) -> Result<Duration, String> {
+    let s = spec.trim().to_ascii_lowercase();
+    if s.is_empty() {
+        return Err("duration is empty".into());
     }
-    writer.finalize().map_err(|e| e.to_string())?;
-    println!("wrote {}", out.display());
+    let (value, unit_ms): (&str, f64) = if let Some(v) = s.strip_suffix("ms") {
+        (v, 1.0)
+    } else if let Some(v) = s.strip_suffix('s') {
+        (v, 1_000.0)
+    } else if let Some(v) = s.strip_suffix('m') {
+        (v, 60_000.0)
+    } else if let Some(v) = s.strip_suffix('h') {
+        (v, 3_600_000.0)
+    } else {
+        (s.as_str(), 1_000.0)
+    };
+    let n: f64 = value
+        .trim()
+        .parse()
+        .map_err(|_| format!("cannot parse duration {spec:?} (try 5s, 500ms, 20m)"))?;
+    if !n.is_finite() || n <= 0.0 {
+        return Err(format!("duration must be positive, got {spec:?}"));
+    }
+    Ok(Duration::from_secs_f64(n * unit_ms / 1_000.0))
+}
+
+/// Parse `neutral`, `quiet`, or a numeric factor.
+fn parse_gain(spec: &str) -> Result<GainMode, String> {
+    match spec.trim().to_ascii_lowercase().as_str() {
+        "neutral" | "none" | "1" | "1.0" => Ok(GainMode::Neutral),
+        "quiet" | "auto" => Ok(GainMode::Quiet),
+        other => other
+            .parse::<f32>()
+            .map(GainMode::Manual)
+            .map_err(|_| format!("cannot parse gain {spec:?} (try neutral, quiet, or 0.25-4.0)")),
+    }
+}
+
+fn cmd_record(
+    output: PathBuf,
+    duration_spec: &str,
+    device: Option<String>,
+    gain_spec: &str,
+    synthetic: bool,
+) -> Result<(), String> {
+    let duration = parse_duration(duration_spec)?;
+    let gain = parse_gain(gain_spec)?;
+
+    let mut options = RecordingOptions::for_duration(duration);
+    options.gain = gain;
+
+    let device_label = match device.as_deref() {
+        Some(name) => name.to_string(),
+        None => shenvis_audio::capture::list_devices()
+            .into_iter()
+            .find(|d| d.is_default)
+            .map(|d| d.name)
+            .unwrap_or_else(|| "default".into()),
+    };
+
+    let summary = if synthetic {
+        // Soak/CI path: a generated tone through the same sink and drain loop,
+        // so the recorder is exercised without occupying the real microphone.
+        println!("device=synthetic (generated tone)");
+        record_synthetic(&output, duration, &options)?
+    } else {
+        println!("device={device_label}");
+        let out_for_sink = output.clone();
+        let (summary, _rate) = shenvis_audio::recorder::record_from_device(
+            device.as_deref(),
+            move |sample_rate| {
+                Ok(Box::new(WavRecordingSink::create(
+                    &out_for_sink,
+                    sample_rate,
+                    1,
+                )?))
+            },
+            &options,
+            &AtomicBool::new(false),
+            &mut |_written, _peak| {},
+        )
+        .map_err(|e| e.to_string())?;
+        summary
+    };
+
+    println!("duration={:.2}s", summary.duration_secs);
+    println!("sample_rate={}", summary.sample_rate);
+    println!("peak={}", summary.peak_label());
+    println!("clipped={}", summary.clipped_samples);
+    println!("saved={}", output.display());
     Ok(())
+}
+
+/// Push a whole block into the ring, waiting when it is full.
+///
+/// `shenvis-cli` does not depend on `ringbuf` directly, so the producer half is
+/// driven through the small helper the audio crate exposes for exactly this.
+fn feed_ring(producer: &mut shenvis_audio::ring::RingProducer, samples: &[f32]) {
+    let mut pushed = 0usize;
+    while pushed < samples.len() {
+        let n = producer.push(&samples[pushed..]);
+        if n == 0 {
+            std::thread::sleep(Duration::from_millis(2));
+            continue;
+        }
+        pushed += n;
+    }
+}
+
+/// Drive the real sink and drain loop from generated audio.
+///
+/// Streams the tone through a ring buffer in real time rather than writing it
+/// directly, so a soak run exercises the same bounded-memory drain path as a
+/// live recording.
+fn record_synthetic(
+    output: &PathBuf,
+    duration: Duration,
+    options: &RecordingOptions,
+) -> Result<shenvis_audio::RecordingSummary, String> {
+    const RATE: u32 = 16_000;
+    let total = (duration.as_secs_f64() * RATE as f64).round() as usize;
+    let ring = AudioRingBuffer::new(RATE as usize); // 1 s of headroom
+    let (producer, mut consumer) = ring.into_parts();
+    let mut producer = shenvis_audio::ring::RingProducer::new(producer);
+
+    let feeder = std::thread::spawn(move || {
+        let block = RATE as usize / 50; // 20 ms
+        let mut written = 0usize;
+        while written < total {
+            let take = block.min(total - written);
+            let samples: Vec<f32> = (0..take)
+                .map(|i| {
+                    let t = (written + i) as f32 / RATE as f32;
+                    // 440 Hz, amplitude modulated so the peak is not constant.
+                    (t * 440.0 * std::f32::consts::TAU).sin() * 0.25 * (1.0 + (t * 0.5).sin()) * 0.5
+                })
+                .collect();
+            feed_ring(&mut producer, &samples);
+            written += take;
+        }
+    });
+
+    let sink = Box::new(WavRecordingSink::create(output, RATE, 1).map_err(|e| e.to_string())?);
+    let summary = shenvis_audio::recorder::drain_quiet(
+        &mut consumer,
+        None,
+        sink,
+        RATE,
+        options,
+        &AtomicBool::new(false),
+    )
+    .map_err(|e| e.to_string())?;
+    let _ = feeder.join();
+    Ok(summary)
 }
 
 fn cmd_models(deep: bool) -> Result<(), String> {
@@ -416,5 +570,43 @@ fn read_wav_16k_mono(path: &PathBuf) -> Result<Vec<f32>, String> {
             path.display(),
             spec.bits_per_sample
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duration_specs_parse() {
+        assert_eq!(parse_duration("5s").unwrap(), Duration::from_secs(5));
+        assert_eq!(parse_duration("500ms").unwrap(), Duration::from_millis(500));
+        assert_eq!(parse_duration("20m").unwrap(), Duration::from_secs(1_200));
+        assert_eq!(parse_duration("1h").unwrap(), Duration::from_secs(3_600));
+        // A bare number means seconds, matching the old `--seconds` behaviour.
+        assert_eq!(parse_duration("3").unwrap(), Duration::from_secs(3));
+        assert_eq!(
+            parse_duration(" 2.5s ").unwrap(),
+            Duration::from_millis(2_500)
+        );
+    }
+
+    #[test]
+    fn bad_durations_are_rejected_with_a_hint() {
+        for bad in ["", "abc", "-5s", "0", "0s", "5x"] {
+            let err = parse_duration(bad).unwrap_err();
+            assert!(!err.is_empty(), "{bad}");
+        }
+        assert!(parse_duration("5x").unwrap_err().contains("cannot parse"));
+        assert!(parse_duration("-1s").unwrap_err().contains("positive"));
+    }
+
+    #[test]
+    fn gain_specs_parse() {
+        assert_eq!(parse_gain("neutral").unwrap(), GainMode::Neutral);
+        assert_eq!(parse_gain("NEUTRAL").unwrap(), GainMode::Neutral);
+        assert_eq!(parse_gain("quiet").unwrap(), GainMode::Quiet);
+        assert_eq!(parse_gain("2.0").unwrap(), GainMode::Manual(2.0));
+        assert!(parse_gain("loud").unwrap_err().contains("cannot parse"));
     }
 }

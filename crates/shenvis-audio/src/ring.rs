@@ -58,6 +58,26 @@ impl AudioRingBuffer {
     }
 }
 
+/// Owning wrapper over the producer half.
+///
+/// Lets crates that do not depend on `ringbuf` (the CLI, tests) feed a ring —
+/// e.g. to drive the recorder from generated audio — without importing the
+/// `ringbuf` traits or pinning its version.
+pub struct RingProducer {
+    inner: HeapProd<f32>,
+}
+
+impl RingProducer {
+    pub fn new(inner: HeapProd<f32>) -> Self {
+        Self { inner }
+    }
+
+    /// Push what fits; returns the number of frames written (0 when full).
+    pub fn push(&mut self, frames: &[f32]) -> usize {
+        self.inner.push_slice(frames)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

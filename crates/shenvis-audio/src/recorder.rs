@@ -25,6 +25,9 @@ use crate::gain::{GainMode, InputGain};
 use crate::record::{RecordingError, RecordingSink, RecordingSummary};
 use crate::ring::AudioRingBuffer;
 
+/// The rate everything downstream expects: Shenava, Silero, and the goldens.
+pub const TARGET_RATE: u32 = 16_000;
+
 /// How the drain loop should behave.
 #[derive(Debug, Clone)]
 pub struct RecordingOptions {
@@ -37,6 +40,12 @@ pub struct RecordingOptions {
     /// Fail with [`RecordingError::NoAudio`] if nothing arrives within this
     /// window. Catches a device that opens but never delivers frames.
     pub silence_timeout: Option<Duration>,
+    /// Resample to 16 kHz before writing.
+    ///
+    /// On by default: the ASR path, the golden fixtures and Silero all require
+    /// 16 kHz mono, and a device recording at its native 48 kHz produces a file
+    /// `shenvis transcribe` correctly refuses. Set false to keep device rate.
+    pub resample_to_16k: bool,
 }
 
 impl Default for RecordingOptions {
@@ -46,6 +55,7 @@ impl Default for RecordingOptions {
             gain: GainMode::Neutral,
             idle_sleep: Duration::from_millis(5),
             silence_timeout: Some(Duration::from_secs(5)),
+            resample_to_16k: true,
         }
     }
 }
@@ -82,10 +92,26 @@ pub fn drain_to_sink(
     cancel: &AtomicBool,
     progress: ProgressFn<'_>,
 ) -> Result<RecordingSummary, RecordingError> {
+    // When resampling, the target count is in *output* frames, so the written
+    // file lasts what the user asked for regardless of the device's native rate.
+    let resample = options.resample_to_16k && sample_rate != TARGET_RATE;
+    let output_rate = if resample { TARGET_RATE } else { sample_rate };
     let target_samples = options
         .duration
-        .map(|d| (d.as_secs_f64() * sample_rate as f64).round() as u64);
+        .map(|d| (d.as_secs_f64() * output_rate as f64).round() as u64);
     let gain = InputGain::new(options.gain);
+
+    // Fixed input chunk for the resampler: 20 ms at the device rate.
+    let chunk = (sample_rate as usize / 50).max(1);
+    let mut resampler = if resample {
+        Some(
+            crate::resample::Resampler16k::new(sample_rate as usize, chunk)
+                .map_err(RecordingError::Capture)?,
+        )
+    } else {
+        None
+    };
+    let mut pending: Vec<f32> = Vec::with_capacity(chunk * 2);
 
     let mut buf = vec![0.0f32; 4_096];
     let mut written: u64 = 0;
@@ -116,7 +142,7 @@ pub fn drain_to_sink(
                     return Err(RecordingError::NoAudio);
                 }
             }
-            if let Some(target) = target_samples {
+            if options.duration.is_some() {
                 // Guard against a stalled device holding the loop open forever:
                 // allow at most 2x the requested duration in wall time.
                 if started.elapsed()
@@ -125,7 +151,6 @@ pub fn drain_to_sink(
                     if written == 0 {
                         return Err(RecordingError::NoAudio);
                     }
-                    let _ = target;
                     break;
                 }
             }
@@ -134,26 +159,42 @@ pub fn drain_to_sink(
         }
         last_audio = Instant::now();
 
-        // Trim the final block so the file is exactly the requested length
-        // instead of one ring-read too long.
-        let mut take = n;
-        if let Some(target) = target_samples {
-            let remaining = target.saturating_sub(written) as usize;
-            take = take.min(remaining);
-            if take == 0 {
-                break;
+        // Resample in fixed chunks when the device rate is not 16 kHz.
+        let mut blocks: Vec<Vec<f32>> = Vec::new();
+        if let Some(rs) = resampler.as_mut() {
+            pending.extend_from_slice(&buf[..n]);
+            while pending.len() >= chunk {
+                let input: Vec<f32> = pending.drain(..chunk).collect();
+                blocks.push(rs.process(&input).map_err(RecordingError::Capture)?);
             }
+        } else {
+            blocks.push(buf[..n].to_vec());
         }
 
-        let block = &mut buf[..take];
-        let report = gain.apply(block);
-        if report.output_peak > peak {
-            peak = report.output_peak;
+        let mut reached_target = false;
+        for mut block in blocks {
+            // Trim the final block so the file is exactly the requested length
+            // instead of one ring-read too long.
+            if let Some(target) = target_samples {
+                let remaining = target.saturating_sub(written) as usize;
+                block.truncate(remaining);
+                if block.is_empty() {
+                    reached_target = true;
+                    break;
+                }
+            }
+            let report = gain.apply(&mut block);
+            if report.output_peak > peak {
+                peak = report.output_peak;
+            }
+            sink.write(&block)?;
+            written += block.len() as u64;
+            progress(written, peak);
         }
-        sink.write(block)?;
-        written += take as u64;
-        progress(written, peak);
 
+        if reached_target {
+            break;
+        }
         if let Some(target) = target_samples {
             if written >= target {
                 break;
@@ -184,7 +225,16 @@ pub fn record_from_device(
     let (stream, err_rx, sample_rate) = crate::capture::open_capture_stream(device_name, producer)
         .map_err(|e| RecordingError::Capture(e.to_string()))?;
 
-    let sink = sink_factory(sample_rate)?;
+    // The sink is built for the *output* rate, which is 16 kHz whenever
+    // resampling is on — writing the device rate into the WAV header while
+    // feeding it resampled audio is how you get a file that plays at the wrong
+    // speed.
+    let output_rate = if options.resample_to_16k && sample_rate != TARGET_RATE {
+        TARGET_RATE
+    } else {
+        sample_rate
+    };
+    let sink = sink_factory(output_rate)?;
     let result = drain_to_sink(
         &mut consumer,
         Some(&err_rx),
@@ -196,7 +246,7 @@ pub fn record_from_device(
     );
     // Drop the stream before returning so the device is released even on error.
     drop(stream);
-    result.map(|s| (s, sample_rate))
+    result.map(|s| (s, output_rate))
 }
 
 /// Same as [`drain_to_sink`] with no progress reporting.
@@ -224,12 +274,15 @@ mod tests {
     use ringbuf::traits::Producer;
     use std::sync::mpsc::channel;
 
+    /// Options for a 16 kHz source, so resampling is a no-op and the tests
+    /// assert on exact sample counts.
     fn opts(duration_secs: f64) -> RecordingOptions {
         RecordingOptions {
             duration: Some(Duration::from_secs_f64(duration_secs)),
             gain: GainMode::Neutral,
             idle_sleep: Duration::from_millis(1),
             silence_timeout: Some(Duration::from_millis(200)),
+            resample_to_16k: true,
         }
     }
 
@@ -410,5 +463,79 @@ mod tests {
         .unwrap();
         assert_eq!(summary.clipped_samples, 2);
         assert_eq!(summary.peak, 1.0);
+    }
+
+    /// A 48 kHz device must produce a 16 kHz file of the requested duration.
+    ///
+    /// This is the bug the live mic run exposed: without resampling the CLI wrote
+    /// a 48 kHz WAV that `shenvis transcribe` correctly refused with
+    /// "need 16 kHz mono, got 1 ch @ 48000 Hz" — a recorder whose output the ASR
+    /// path cannot consume.
+    #[test]
+    fn a_48khz_device_is_resampled_to_16khz_with_the_right_duration() {
+        // 2 s of 48 kHz audio.
+        let input: Vec<f32> = (0..96_000)
+            .map(|i| ((i as f32 / 48_000.0) * 440.0 * std::f32::consts::TAU).sin() * 0.3)
+            .collect();
+        let (mut consumer, _) = ring_with(&input);
+
+        let mut options = opts(1.0);
+        options.silence_timeout = Some(Duration::from_millis(500));
+        let sink = Box::new(MemoryRecordingSink::new(TARGET_RATE, 1));
+        let summary = drain_quiet(
+            &mut consumer,
+            None,
+            sink,
+            48_000,
+            &options,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+
+        // 1 s at the *output* rate, not 1 s of 48 kHz frames.
+        assert_eq!(summary.samples_written, 16_000);
+        assert!((summary.duration_secs - 1.0).abs() < 1e-9);
+        // Signal survived: a real tone, not silence.
+        assert!(summary.peak > 0.2, "peak {}", summary.peak);
+    }
+
+    #[test]
+    fn resampling_can_be_disabled_to_keep_the_device_rate() {
+        let input: Vec<f32> = vec![0.1; 96_000];
+        let (mut consumer, _) = ring_with(&input);
+        let mut options = opts(1.0);
+        options.resample_to_16k = false;
+        let sink = Box::new(MemoryRecordingSink::new(48_000, 1));
+        let summary = drain_quiet(
+            &mut consumer,
+            None,
+            sink,
+            48_000,
+            &options,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        // 1 s at 48 kHz.
+        assert_eq!(summary.samples_written, 48_000);
+    }
+
+    #[test]
+    fn a_16khz_device_is_not_resampled() {
+        // Identity check: a 16 kHz source must pass through untouched, so the
+        // resampler is not silently applied at a 1:1 ratio.
+        let input: Vec<f32> = (0..32_000).map(|i| (i % 100) as f32 / 1000.0).collect();
+        let (mut consumer, _) = ring_with(&input);
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let summary = drain_quiet(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &opts(1.0),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(summary.samples_written, 16_000);
+        assert_eq!(summary.sample_rate, 16_000);
     }
 }
