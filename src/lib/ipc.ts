@@ -100,6 +100,51 @@ export function activateModel(id: string): Promise<void> {
   return guarded<void>(() => invoke<void>("activate_model", { id }), undefined);
 }
 
+/* ---------- Microphone test (TODO 55) ---------- */
+
+/**
+ * Start the countdown-then-record sequence. Resolves once the worker thread is
+ * running; progress arrives as `mic-test-countdown` / `mic-test-level` and the
+ * outcome as `mic-test-finished`.
+ */
+export function startMicTest(): Promise<void> {
+  return invoke<void>("start_mic_test");
+}
+
+export function cancelMicTest(): Promise<boolean> {
+  return guarded<boolean>(() => invoke<boolean>("cancel_mic_test"), false);
+}
+
+/** Play and wait, so a playback failure can be shown to the user. */
+export function playMicTest(): Promise<number> {
+  return invoke<number>("play_mic_test");
+}
+
+/**
+ * Copy the recording to a permanent location.
+ *
+ * `target` is optional: omitting it lets Rust resolve the Music folder, which is
+ * the safe path (frontend path joining produced `C:\Users\<user>Music` and an
+ * access-denied failure). Resolves with the absolute path written.
+ */
+export function saveMicTest(target?: string): Promise<string> {
+  return invoke<string>("save_mic_test", { target: target ?? null });
+}
+
+export function deleteMicTest(): Promise<boolean> {
+  return invoke<boolean>("delete_mic_test");
+}
+
+/** Dialog closed: cancel any run and delete the unsaved temp WAV. */
+export function closeMicTest(): Promise<void> {
+  return guarded<void>(() => invoke<void>("close_mic_test"), undefined);
+}
+
+/** Path of the current temp recording, or null when there is none. */
+export function micTestPath(): Promise<string | null> {
+  return guarded<string | null>(() => invoke<string | null>("mic_test_path"), null);
+}
+
 export function getDevices(): Promise<DeviceInfo[]> {
   return guarded<DeviceInfo[]>(() => invoke<DeviceInfo[]>("get_devices"), []);
 }

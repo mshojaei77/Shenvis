@@ -8,11 +8,13 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod engine_discovery;
+pub mod mic_test;
 pub mod model_manager;
 pub mod vad_backend;
 
@@ -70,6 +72,8 @@ pub struct AppState {
     pub vad_diagnostics: vad_backend::VadDiagnosticsCell,
     /// Guards the single in-flight model download (TODO 67).
     pub install_guard: model_manager::InstallGuard,
+    /// Owns the current five-second microphone-test recording (TODO 55).
+    pub mic_test: mic_test::MicTestState,
     /// Id of the model the active engine was built from, for the Models screen.
     pub active_model: Mutex<Option<String>>,
     /// Persisted settings store — the same SQLite file the CLI uses.
@@ -107,6 +111,7 @@ impl AppState {
             last_level_emit: Mutex::new(Instant::now() - Duration::from_secs(1)),
             vad_diagnostics: vad_backend::VadDiagnosticsCell::default(),
             install_guard: model_manager::InstallGuard::default(),
+            mic_test: mic_test::MicTestState::default(),
             active_model: Mutex::new(None),
             settings_store: Mutex::new(settings_store),
             settings_warning: Mutex::new(warning),
@@ -850,9 +855,249 @@ fn get_devices() -> Vec<DeviceInfo> {
     list_devices()
 }
 
+// ---------------------------------------------------------------------------
+// Five-second microphone test (TODO 55).
+//
+// Deliberately outside the dictation path: no engine, no NLP, no clipboard, no
+// history. The recording lives in a temp file owned by `MicTestState`, so it is
+// deleted when the dialog closes unless the user explicitly saved a copy.
+// ---------------------------------------------------------------------------
+
+/// Start the countdown-then-record sequence. Returns immediately; the run
+/// reports through `mic-test-countdown`, `mic-test-level` and
+/// `mic-test-finished`.
+#[tauri::command]
+fn start_mic_test(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    if state.running.load(Ordering::SeqCst) {
+        return Err("stop dictation before running the microphone test".into());
+    }
+    let cancel = state.mic_test.begin()?;
+    let state = Arc::clone(&state);
+
+    std::thread::spawn(move || {
+        // Read the *persisted* preferences: the whole point of the test is to
+        // exercise what dictation will actually use.
+        let (device_pref, gain_pref) = {
+            let s = state.settings.read().unwrap();
+            (s.input_device.clone(), s.gain)
+        };
+        let gain = match gain_pref {
+            GainSetting::Neutral => shenvis_audio::GainMode::Neutral,
+            GainSetting::Quiet => shenvis_audio::GainMode::Quiet,
+            GainSetting::Manual(f) => shenvis_audio::GainMode::Manual(f),
+        };
+
+        // Countdown. Cancelling during it must not open the device at all.
+        for remaining in (1..=mic_test::COUNTDOWN_SECS).rev() {
+            if cancel.load(Ordering::SeqCst) {
+                state.mic_test.finish();
+                emit_mic_test_error(&app, mic_test::MicTestError::Cancelled);
+                return;
+            }
+            let _ = app.emit(
+                mic_test::EVENT_COUNTDOWN,
+                mic_test::CountdownPayload { remaining },
+            );
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        let _ = app.emit(
+            mic_test::EVENT_COUNTDOWN,
+            mic_test::CountdownPayload { remaining: 0 },
+        );
+
+        // Temp file under the OS temp dir, adopted by MicTestState on success so
+        // its Drop owns cleanup.
+        let temp_dir = std::env::temp_dir();
+        let path = shenvis_audio::TempRecording::scratch_path(&temp_dir, "shenvis-mic-test");
+        let recording = shenvis_audio::TempRecording::new(&path);
+
+        let options = shenvis_audio::RecordingOptions {
+            duration: Some(mic_test::TEST_DURATION),
+            gain,
+            // A device that opens but delivers nothing must fail fast with a
+            // readable message rather than hang for the full five seconds.
+            silence_timeout: Some(Duration::from_secs(2)),
+            ..Default::default()
+        };
+
+        let total_samples = (mic_test::TEST_DURATION.as_secs_f32()
+            * shenvis_audio::recorder::TARGET_RATE as f32)
+            .max(1.0);
+        let mut last_emit = Instant::now() - Duration::from_millis(100);
+        let mut progress = |written: u64, peak: f32| {
+            // ~20 Hz: enough for a smooth meter, not enough to flood the webview.
+            if last_emit.elapsed() < Duration::from_millis(50) {
+                return;
+            }
+            last_emit = Instant::now();
+            let _ = app.emit(
+                mic_test::EVENT_LEVEL,
+                mic_test::LevelPayload {
+                    peak,
+                    peak_dbfs: shenvis_audio::record::peak_dbfs(peak),
+                    progress: (written as f32 / total_samples).min(1.0),
+                },
+            );
+        };
+
+        let path_for_sink = path.clone();
+        let outcome = shenvis_audio::record_from_device(
+            device_pref.as_deref(),
+            move |rate| {
+                shenvis_audio::WavRecordingSink::create(&path_for_sink, rate, 1)
+                    .map(|s| Box::new(s) as Box<dyn shenvis_audio::RecordingSink>)
+            },
+            &options,
+            &cancel,
+            &mut progress,
+        );
+
+        state.mic_test.finish();
+
+        match outcome {
+            Ok((summary, _rate, opened)) => {
+                // Keep the file alive under MicTestState; Save/Delete/close act
+                // on it from here on.
+                state.mic_test.adopt(recording);
+                let _ = app.emit(
+                    mic_test::EVENT_FINISHED,
+                    mic_test::FinishedPayload {
+                        path: Some(path.display().to_string()),
+                        summary: Some(summary),
+                        device: Some(opened.name.clone()),
+                        fell_back: opened.fell_back,
+                        error_code: None,
+                        error: None,
+                    },
+                );
+            }
+            Err(e) => {
+                // `recording` drops here, deleting the partial file: a failed
+                // test must not leave a stub WAV behind.
+                let mapped = match &e {
+                    shenvis_audio::RecordingError::Cancelled => mic_test::MicTestError::Cancelled,
+                    shenvis_audio::RecordingError::NoAudio => mic_test::MicTestError::NoAudio {
+                        device: device_pref
+                            .clone()
+                            .unwrap_or_else(|| "The microphone".into()),
+                    },
+                    shenvis_audio::RecordingError::Capture(raw) => {
+                        mic_test::classify_capture_error(raw)
+                    }
+                    other => mic_test::MicTestError::WriteFailed {
+                        detail: other.to_string(),
+                    },
+                };
+                emit_mic_test_error(&app, mapped);
+            }
+        }
+    });
+
+    Ok(())
+}
+
+fn emit_mic_test_error(app: &AppHandle, error: mic_test::MicTestError) {
+    let _ = app.emit(
+        mic_test::EVENT_FINISHED,
+        mic_test::FinishedPayload {
+            path: None,
+            summary: None,
+            device: None,
+            fell_back: false,
+            error_code: Some(error.code().to_string()),
+            error: Some(error.message()),
+        },
+    );
+}
+
+/// Stop an in-flight test. The partial recording is discarded.
+#[tauri::command]
+fn cancel_mic_test(state: State<'_, Arc<AppState>>) -> bool {
+    state.mic_test.request_cancel()
+}
+
+/// Play the current test recording, blocking on a worker thread.
+///
+/// `async` so Tauri runs it off the main thread: `play_file` blocks for the length
+/// of the clip, and the failure must reach the user rather than only the log.
+#[tauri::command(async)]
+fn play_mic_test(state: State<'_, Arc<AppState>>) -> Result<f64, String> {
+    let path = state
+        .mic_test
+        .path()
+        .ok_or_else(|| "there is no recording to play".to_string())?;
+    shenvis_audio::play_file(&path)
+        .map(|d| d.as_secs_f64())
+        .map_err(|e| e.to_string())
+}
+
+/// Copy the recording to a user-chosen path, or to a sensible default.
+///
+/// `target = None` resolves the destination **in Rust**: the earlier version let
+/// the frontend join `homeDir()` with "Music" itself, which produced
+/// `C:\Users\<user>Music` when `homeDir()` came back without a trailing
+/// separator — and creating that lands directly under `C:\Users`, which Windows
+/// refuses with "Access is denied. (os error 5)". Resolving here removes the
+/// whole class of bug.
+#[tauri::command]
+fn save_mic_test(
+    state: State<'_, Arc<AppState>>,
+    target: Option<String>,
+) -> Result<String, String> {
+    let path = match target {
+        Some(t) if !t.trim().is_empty() => PathBuf::from(t),
+        _ => default_mic_test_save_path(),
+    };
+    state.mic_test.save_to(&path)?;
+    Ok(path.display().to_string())
+}
+
+/// Where a saved test recording goes: the user's Music folder, falling back to
+/// the home directory, then the temp directory. Never a path that has to be
+/// created under a protected root.
+fn default_mic_test_save_path() -> PathBuf {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let dir = dirs::audio_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(std::env::temp_dir);
+    dir.join(format!("shenvis-mic-test-{stamp}.wav"))
+}
+
+/// Delete the recording now. Returns false when there was nothing to delete.
+#[tauri::command]
+fn delete_mic_test(state: State<'_, Arc<AppState>>) -> Result<bool, String> {
+    state.mic_test.delete()
+}
+
+/// Dialog closed: cancel any run and delete the unsaved temp file.
+#[tauri::command]
+fn close_mic_test(state: State<'_, Arc<AppState>>) {
+    state.mic_test.close();
+}
+
+/// Path of the current recording, for the UI to show and to re-check after a
+/// delete.
+#[tauri::command]
+fn mic_test_path(state: State<'_, Arc<AppState>>) -> Option<String> {
+    state.mic_test.path().map(|p| p.display().to_string())
+}
+
 #[tauri::command]
 fn get_settings(state: State<'_, Arc<AppState>>) -> AppSettings {
     state.settings.read().unwrap().clone()
+}
+
+/// The built-in defaults, so "Reset to defaults" cannot drift from Rust.
+///
+/// The frontend previously carried its own copy of the default document; two
+/// copies of the same constant is a bug waiting to happen the next time a field
+/// is added.
+#[tauri::command]
+fn get_default_settings() -> AppSettings {
+    AppSettings::default()
 }
 
 /// Warning raised while loading settings at startup, if any.
@@ -1105,9 +1350,17 @@ pub fn run() {
             verify_model,
             activate_model,
             get_devices,
+            start_mic_test,
+            cancel_mic_test,
+            play_mic_test,
+            save_mic_test,
+            delete_mic_test,
+            close_mic_test,
+            mic_test_path,
             get_vad_diagnostics,
             get_settings,
             get_settings_warning,
+            get_default_settings,
             set_settings,
         ])
         .setup(move |app| {

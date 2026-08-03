@@ -104,6 +104,44 @@ export interface ModelProgress {
   /** null while the download is in flight. */
   done: ModelOutcome | null;
 }
+
+/** Payload of `mic-test-countdown`. */
+export interface MicTestCountdown {
+  /** Seconds remaining; 0 means recording started. */
+  remaining: number;
+}
+
+/** Payload of `mic-test-level` (~20 Hz while recording). */
+export interface MicTestLevel {
+  peak: number;
+  peakDbfs: number | null;
+  /** 0.0–1.0 through the five seconds. */
+  progress: number;
+}
+
+/** Mirrors `shenvis_audio::record::RecordingSummary`. */
+export interface RecordingSummary {
+  path: string | null;
+  sampleRate: number;
+  channels: number;
+  samplesWritten: number;
+  durationSecs: number;
+  peak: number;
+  peakDbfs: number | null;
+  clippedSamples: number;
+}
+
+/** Payload of `mic-test-finished`. */
+export interface MicTestFinished {
+  path: string | null;
+  summary: RecordingSummary | null;
+  device: string | null;
+  /** True when the saved device was unavailable and the default was used. */
+  fellBack: boolean;
+  errorCode: string | null;
+  error: string | null;
+}
+
 /* ---------- Event payloads ---------- */
 
 export interface DictationStateChangedPayload {

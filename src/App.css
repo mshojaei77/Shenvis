@@ -909,7 +909,61 @@ button:disabled {
   color: var(--text-dim);
 }
 
-/* ---------- Models table ---------- */
+/* Needs-repair states (incomplete / corrupted): not an error, but not usable. */
+.badge-warn {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* ---------- Modal dialog (mic test, TODO 55) ---------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 100;
+}
+
+.modal {
+  width: min(34rem, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
+.mic-test-countdown {
+  margin: 24px 0;
+  text-align: center;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.mic-test-meter {
+  margin: 16px 0 8px;
+}
+
+.level-track-thin {
+  height: 4px;
+  margin-top: 8px;
+}
+
+.level-fill-progress {
+  background: var(--text-dim);
+}
+
+/* Clipping is a real problem for ASR accuracy, so it reads as a warning. */
+.clip-warn {
+  color: var(--danger);
+  font-weight: 700;
+}
 
 /* ---------- Models screen (TODO 67) ---------- */
 

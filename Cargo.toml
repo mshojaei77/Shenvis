@@ -28,6 +28,13 @@ cpal = "0.15"
 ringbuf = "0.4"
 rubato = "0.15"
 hound = "3.5"
+# Playback for the microphone test only (TODO 55). `default-features = false`
+# keeps every codec except WAV out of the build, and drops rodio's own recording
+# path — capture is CPAL-direct in shenvis-audio and must stay that way.
+rodio = { version = "=0.22.2", default-features = false, features = [
+    "playback",
+    "wav",
+] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 arboard = "3"
 clap = { version = "4", features = ["derive"] }

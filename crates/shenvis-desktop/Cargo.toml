@@ -31,6 +31,12 @@ shenvis-nlp = { path = "../shenvis-nlp" }
 shenvis-storage = { path = "../shenvis-storage" }
 shenvis-platform = { path = "../shenvis-platform" }
 
+[dev-dependencies]
+# The mic-test tests write real WAV stubs into a throwaway directory: the
+# temp-file lifecycle is the thing under test, so it cannot be mocked.
+hound.workspace = true
+tempfile = "3"
+
 [features]
 # Silero is on by default: it links the *same* pinned ONNX Runtime that `shenava`
 # already pulls in, so enabling it costs no extra dependency or binary weight —

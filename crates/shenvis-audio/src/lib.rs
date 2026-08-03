@@ -14,6 +14,7 @@ pub mod capture;
 pub mod convert;
 pub mod endpoint;
 pub mod gain;
+pub mod playback;
 pub mod preroll;
 pub mod record;
 pub mod recorder;
@@ -25,6 +26,7 @@ pub mod vad;
 pub mod silero;
 
 pub use gain::{GainMode, InputGain};
+pub use playback::{play_file, PlaybackError, TempRecording};
 pub use preroll::PreRoll;
 pub use record::{
     RecordingError, RecordingSession, RecordingSink, RecordingSummary, WavRecordingSink,

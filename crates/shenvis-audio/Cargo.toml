@@ -10,6 +10,7 @@ description = "Shenvis audio: CPAL capture, lock-free ring buffer, downmix, resa
 cpal.workspace = true
 hound.workspace = true
 ringbuf.workspace = true
+rodio.workspace = true
 rubato.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -33,3 +34,4 @@ features = ["std", "download-binaries"]
 [dev-dependencies]
 hound.workspace = true
 serde_json.workspace = true
+tempfile = "3"

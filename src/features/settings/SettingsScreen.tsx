@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppSettings, DeviceInfo } from "../../lib/types";
 import { getAppStatus, getDefaultSettings, getDevices, setSettings } from "../../lib/ipc";
 import type { ShenvisStrings } from "../../i18n/strings";
+import MicTestDialog from "./MicTestDialog";
 
 interface SettingsScreenProps {
   settings: AppSettings;
@@ -49,6 +50,7 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [query, setQuery] = useState("");
   const [version, setVersion] = useState<string | null>(null);
+  const [micTestOpen, setMicTestOpen] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -366,6 +368,15 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
             />
           </div>
         )}
+
+        {/* The test uses the *saved* device and gain, so it verifies what
+            dictation will actually do — not the unsaved draft above. */}
+        <div className="setting-row">
+          <span className="setting-label">{t.micTestOpen}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => setMicTestOpen(true)}>
+            {t.micTestOpen}
+          </button>
+        </div>
       </div>
       )}
 
@@ -464,6 +475,10 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
       <p className="settings-footer">
         {t.appName} <span dir="ltr">{version ?? "—"}</span>
       </p>
+
+      {micTestOpen && (
+        <MicTestDialog strings={t} onClose={() => setMicTestOpen(false)} />
+      )}
     </div>
   );
 }

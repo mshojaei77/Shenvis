@@ -102,6 +102,24 @@ export interface ShenvisStrings {
   statusIncompatible: string;
   commercialYes: string;
   commercialNo: string;
+  // Microphone test (TODO 55)
+  micTestTitle: string;
+  micTestHint: string;
+  micTestOpen: string;
+  micTestRecord: string;
+  micTestRecordAgain: string;
+  micTestPlay: string;
+  micTestPlaying: string;
+  micTestSave: string;
+  micTestDelete: string;
+  micTestSaved: string;
+  micTestDeleted: string;
+  micTestPeak: string;
+  micTestClipping: string;
+  micTestNoClipping: string;
+  micTestSilent: string;
+  micTestFellBack: string;
+  close: string;
   // History
   historyTitle: string;
   clearHistory: string;
@@ -242,6 +260,24 @@ export const fa: ShenvisStrings = {
   statusIncompatible: "ناسازگار",
   commercialYes: "استفاده تجاری: مجاز",
   commercialNo: "استفاده تجاری: غیرمجاز",
+  micTestTitle: "آزمایش میکروفون",
+  micTestHint:
+    "پس از شمارش سه‌ثانیه‌ای، پنج ثانیه با میکروفون و بهرهٔ ذخیره‌شده ضبط می‌شود. این ضبط در تاریخچه ذخیره نمی‌شود.",
+  micTestOpen: "آزمایش میکروفون",
+  micTestRecord: "شروع ضبط",
+  micTestRecordAgain: "ضبط دوباره",
+  micTestPlay: "پخش",
+  micTestPlaying: "در حال پخش…",
+  micTestSave: "ذخیره یک نسخه",
+  micTestDelete: "حذف",
+  micTestSaved: "نسخه ذخیره شد",
+  micTestDeleted: "ضبط موقت حذف شد.",
+  micTestPeak: "اوج",
+  micTestClipping: "بریدگی",
+  micTestNoClipping: "بدون بریدگی",
+  micTestSilent: "سکوت کامل",
+  micTestFellBack: "میکروفون ذخیره‌شده در دسترس نبود؛ از دستگاه پیش‌فرض استفاده شد و تنظیم شما تغییر نکرد.",
+  close: "بستن",
   historyTitle: "تاریخچه",
   clearHistory: "پاک کردن تاریخچه",
   emptyHistory: "هنوز دیکته‌ای ثبت نشده است.",
@@ -377,6 +413,25 @@ export const en: ShenvisStrings = {
   statusIncompatible: "Incompatible",
   commercialYes: "Commercial use: allowed",
   commercialNo: "Commercial use: not allowed",
+  micTestTitle: "Microphone test",
+  micTestHint:
+    "After a three-second countdown, records five seconds using your saved microphone and gain. This recording is never added to history.",
+  micTestOpen: "Test microphone",
+  micTestRecord: "Start recording",
+  micTestRecordAgain: "Record again",
+  micTestPlay: "Play",
+  micTestPlaying: "Playing…",
+  micTestSave: "Save a copy",
+  micTestDelete: "Delete",
+  micTestSaved: "Copy saved",
+  micTestDeleted: "Temporary recording deleted.",
+  micTestPeak: "Peak",
+  micTestClipping: "Clipping",
+  micTestNoClipping: "No clipping",
+  micTestSilent: "Silent",
+  micTestFellBack:
+    "The saved microphone was unavailable, so the default device was used. Your preference was not overwritten.",
+  close: "Close",
   historyTitle: "History",
   clearHistory: "Clear history",
   emptyHistory: "No dictations yet.",
