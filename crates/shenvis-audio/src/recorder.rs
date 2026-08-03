@@ -69,6 +69,50 @@ impl RecordingOptions {
     }
 }
 
+/// Shared runtime controls for a recording in flight (TODO 67).
+///
+/// [`RecordingOptions`] is configuration fixed before the loop starts; these two
+/// flags are flipped by another thread *during* it. Pause is its own flag rather
+/// than cancel-and-restart because restarting discards the audio already
+/// written — keeping it is the point.
+#[derive(Debug, Clone, Default)]
+pub struct RecordingControl {
+    cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
+}
+
+impl RecordingControl {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Stop and discard. Terminal: a cancelled recording cannot be resumed.
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    /// Stop consuming the ring without ending the recording.
+    pub fn pause(&self) {
+        self.set_paused(true);
+    }
+
+    pub fn resume(&self) {
+        self.set_paused(false);
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.pause.store(paused, Ordering::SeqCst);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.pause.load(Ordering::SeqCst)
+    }
+}
+
 /// Progress callback: `(samples_written, peak_so_far)`.
 ///
 /// Called from the worker thread between blocks, never from the audio callback.
@@ -79,6 +123,30 @@ fn no_progress() -> impl FnMut(u64, f32) {
 }
 
 /// Drain `consumer` into `sink` until the duration elapses, the ring closes, or
+/// The two cancellation sources the drain loop honours.
+///
+/// One parameter rather than two, because the loop already takes seven and
+/// clippy is right that an eighth is where a signature stops being readable.
+struct Controls<'a> {
+    control: &'a RecordingControl,
+    /// The pre-`RecordingControl` flag, still used by the CLI and mic test.
+    external_cancel: Option<&'a AtomicBool>,
+}
+
+impl Controls<'_> {
+    fn is_cancelled(&self) -> bool {
+        self.control.is_cancelled()
+            || self
+                .external_cancel
+                .is_some_and(|c| c.load(Ordering::SeqCst))
+    }
+
+    fn is_paused(&self) -> bool {
+        self.control.is_paused()
+    }
+}
+
+/// Drain `consumer` into `sink` until the duration elapses, the ring closes, or
 /// cancellation is requested.
 ///
 /// Samples are counted from what the sink accepted, so the reported duration is
@@ -86,10 +154,58 @@ fn no_progress() -> impl FnMut(u64, f32) {
 pub fn drain_to_sink(
     consumer: &mut HeapCons<f32>,
     err_rx: Option<&Receiver<CaptureError>>,
-    mut sink: Box<dyn RecordingSink>,
+    sink: Box<dyn RecordingSink>,
     sample_rate: u32,
     options: &RecordingOptions,
     cancel: &AtomicBool,
+    progress: ProgressFn<'_>,
+) -> Result<RecordingSummary, RecordingError> {
+    let control = RecordingControl::new();
+    drain_inner(
+        consumer,
+        err_rx,
+        sink,
+        sample_rate,
+        options,
+        &Controls {
+            control: &control,
+            external_cancel: Some(cancel),
+        },
+        progress,
+    )
+}
+
+/// Drain with pause/resume as well as cancellation (TODO 67).
+pub fn drain_controlled(
+    consumer: &mut HeapCons<f32>,
+    err_rx: Option<&Receiver<CaptureError>>,
+    sink: Box<dyn RecordingSink>,
+    sample_rate: u32,
+    options: &RecordingOptions,
+    control: &RecordingControl,
+    progress: ProgressFn<'_>,
+) -> Result<RecordingSummary, RecordingError> {
+    drain_inner(
+        consumer,
+        err_rx,
+        sink,
+        sample_rate,
+        options,
+        &Controls {
+            control,
+            external_cancel: None,
+        },
+        progress,
+    )
+}
+
+fn drain_inner(
+    consumer: &mut HeapCons<f32>,
+    err_rx: Option<&Receiver<CaptureError>>,
+    mut sink: Box<dyn RecordingSink>,
+    sample_rate: u32,
+    options: &RecordingOptions,
+    controls: &Controls<'_>,
     progress: ProgressFn<'_>,
 ) -> Result<RecordingSummary, RecordingError> {
     // When resampling, the target count is in *output* frames, so the written
@@ -118,12 +234,29 @@ pub fn drain_to_sink(
     let mut peak = 0.0f32;
     let started = Instant::now();
     let mut last_audio = Instant::now();
+    // Time spent deliberately paused, excluded from the stall guard below.
+    let mut paused_for = Duration::ZERO;
 
     loop {
-        if cancel.load(Ordering::SeqCst) {
+        if controls.is_cancelled() {
             // Cancellation discards the recording: finalise nothing, delete
             // nothing here (the caller owns the path), just report.
             return Err(RecordingError::Cancelled);
+        }
+
+        // Paused: keep the stream open and the file intact, but stop consuming.
+        // The ring keeps overwriting its oldest frames, which is what "pause"
+        // means for live input — the audio during the pause is not wanted.
+        //
+        // `continue` happens before the silence-timeout and stall checks below,
+        // so neither can fire *while* paused. `paused_for` is what keeps them
+        // honest **after** a resume: the stall guard measures wall time from
+        // `started`, and without subtracting the pause a long pause would make it
+        // fire immediately on resume and truncate the recording.
+        if controls.is_paused() {
+            paused_for += options.idle_sleep;
+            std::thread::sleep(options.idle_sleep);
+            continue;
         }
 
         // A device unplugged mid-recording surfaces here, not as silence.
@@ -144,8 +277,9 @@ pub fn drain_to_sink(
             }
             if options.duration.is_some() {
                 // Guard against a stalled device holding the loop open forever:
-                // allow at most 2x the requested duration in wall time.
-                if started.elapsed()
+                // allow at most 2x the requested duration in wall time, plus
+                // however long the user deliberately paused.
+                if started.elapsed().saturating_sub(paused_for)
                     > options.duration.unwrap_or_default() * 2 + Duration::from_secs(1)
                 {
                     if written == 0 {
@@ -540,5 +674,195 @@ mod tests {
         .unwrap();
         assert_eq!(summary.samples_written, 16_000);
         assert_eq!(summary.sample_rate, 16_000);
+    }
+
+    // ---- pause / resume / cancel via RecordingControl (TODO 67) ----
+
+    /// Pause must not end the recording, and must not be mistaken for a stalled
+    /// or silent device.
+    ///
+    /// The pause here is deliberately longer than BOTH guards it has to survive:
+    /// the 200 ms silence timeout and the `duration * 2 + 1 s` stall guard (1.2 s
+    /// at `opts(0.1)`). A shorter pause passes even with the protections removed,
+    /// which is exactly what mutation-testing an earlier 120 ms version exposed.
+    #[test]
+    fn pausing_holds_the_recording_open_without_writing() {
+        use std::sync::mpsc::sync_channel;
+
+        let ring = AudioRingBuffer::new(64_000);
+        let (mut producer, mut consumer) = ring.into_parts();
+
+        let control = RecordingControl::new();
+        control.pause();
+
+        let (tx, rx) = sync_channel::<u64>(64);
+        let ctl = control.clone();
+        let handle = std::thread::spawn(move || {
+            let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+            let mut progress = move |written: u64, _peak: f32| {
+                let _ = tx.try_send(written);
+            };
+            drain_controlled(
+                &mut consumer,
+                None,
+                sink,
+                16_000,
+                &opts(0.1),
+                &ctl,
+                &mut progress,
+            )
+        });
+
+        // Hold the pause past both the silence timeout (200 ms) and the stall
+        // guard (1.2 s). Audio is available the whole time and must not be taken.
+        producer.push_slice(&[0.25; 1_600]);
+        std::thread::sleep(Duration::from_millis(1_400));
+        assert!(
+            rx.try_recv().is_err(),
+            "a paused recording must not write samples"
+        );
+        assert!(control.is_paused());
+
+        // Resume: the recording completes normally rather than having died.
+        producer.push_slice(&[0.25; 1_600]);
+        control.resume();
+        let summary = handle
+            .join()
+            .unwrap()
+            .expect("a paused recording must survive both guards and finish");
+        assert_eq!(summary.samples_written, 1_600, "0.1 s at 16 kHz");
+        assert!(summary.peak > 0.2, "peak {}", summary.peak);
+    }
+
+    /// A long pause must not truncate the recording once resumed.
+    ///
+    /// This is the `paused_for` subtraction under test: the stall guard measures
+    /// wall time from `started`, so a pause longer than `duration * 2 + 1 s`
+    /// would trip it the instant the loop resumes and cut the file short. Removing
+    /// `paused_for += ...` makes this test fail with 800 of 1,600 samples.
+    #[test]
+    fn a_long_pause_does_not_truncate_the_resumed_recording() {
+        let ring = AudioRingBuffer::new(64_000);
+        let (mut producer, mut consumer) = ring.into_parts();
+
+        let control = RecordingControl::new();
+        control.pause();
+        // Only half the audio up front, so the loop MUST keep running after the
+        // pause to reach the target — a truncating stall guard is then visible.
+        producer.push_slice(&[0.25; 800]);
+
+        let ctl = control.clone();
+        let handle = std::thread::spawn(move || {
+            let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+            drain_controlled(
+                &mut consumer,
+                None,
+                sink,
+                16_000,
+                &opts(0.1), // stall guard = 0.1 s * 2 + 1 s = 1.2 s
+                &ctl,
+                &mut no_progress(),
+            )
+        });
+
+        // Pause for longer than the stall guard.
+        std::thread::sleep(Duration::from_millis(1_500));
+        control.resume();
+        // Feed the rest only after resuming, so the loop has to survive.
+        std::thread::sleep(Duration::from_millis(20));
+        producer.push_slice(&[0.25; 800]);
+
+        let summary = handle
+            .join()
+            .unwrap()
+            .expect("a long pause must not kill the recording");
+        assert_eq!(
+            summary.samples_written, 1_600,
+            "the full 0.1 s must be written; a truncated file means the stall \
+             guard counted the pause"
+        );
+    }
+
+    #[test]
+    fn cancelling_through_the_control_is_honoured() {
+        let (mut consumer, _) = ring_with(&[0.1; 16_000]);
+        let control = RecordingControl::new();
+        control.cancel();
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let err = drain_controlled(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &opts(1.0),
+            &control,
+            &mut no_progress(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, RecordingError::Cancelled), "{err}");
+        assert!(control.is_cancelled());
+    }
+
+    /// A cancel arriving while paused must win: pause is not a way to block it.
+    #[test]
+    fn cancel_beats_pause() {
+        let (mut consumer, _) = ring_with(&[0.1; 16_000]);
+        let control = RecordingControl::new();
+        control.pause();
+        control.cancel();
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let err = drain_controlled(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &opts(1.0),
+            &control,
+            &mut no_progress(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, RecordingError::Cancelled), "{err}");
+    }
+
+    /// The pre-existing `&AtomicBool` API must keep working unchanged.
+    #[test]
+    fn the_external_cancel_flag_still_works() {
+        let (mut consumer, _) = ring_with(&[0.1; 16_000]);
+        let sink = Box::new(MemoryRecordingSink::new(16_000, 1));
+        let external = AtomicBool::new(true);
+        let err = drain_to_sink(
+            &mut consumer,
+            None,
+            sink,
+            16_000,
+            &opts(1.0),
+            &external,
+            &mut no_progress(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, RecordingError::Cancelled), "{err}");
+    }
+
+    #[test]
+    fn a_fresh_control_is_neither_paused_nor_cancelled() {
+        let control = RecordingControl::new();
+        assert!(!control.is_paused());
+        assert!(!control.is_cancelled());
+        // Resume on a non-paused control is a no-op, not a state flip.
+        control.resume();
+        assert!(!control.is_paused());
+    }
+
+    /// Clones share state: the UI thread's handle and the worker's are one flag.
+    #[test]
+    fn control_clones_share_the_same_flags() {
+        let a = RecordingControl::new();
+        let b = a.clone();
+        a.pause();
+        assert!(b.is_paused(), "clone must observe the pause");
+        b.resume();
+        assert!(!a.is_paused(), "original must observe the resume");
+        b.cancel();
+        assert!(a.is_cancelled(), "cancel must be shared too");
     }
 }
