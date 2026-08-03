@@ -956,6 +956,30 @@ fn start_mic_test(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(),
 
         match outcome {
             Ok((summary, _rate, opened)) => {
+                // A valid WAV full of zeros is a failed test, not a passed one.
+                // The device delivered frames, so the recorder's own NoAudio guard
+                // (which triggers on `written == 0`) cannot see this; only the
+                // peak can. Reported as an error with the file deleted, because
+                // offering Play on silence wastes the user's time.
+                if summary.is_effectively_silent() {
+                    let err = mic_test::MicTestError::SilentAudio {
+                        device: opened.name.clone(),
+                        peak: summary.peak_label(),
+                    };
+                    // `recording` drops at the end of this scope, deleting the file.
+                    let _ = app.emit(
+                        mic_test::EVENT_FINISHED,
+                        mic_test::FinishedPayload {
+                            path: None,
+                            summary: Some(summary),
+                            device: Some(opened.name.clone()),
+                            fell_back: opened.fell_back,
+                            error_code: Some(err.code().to_string()),
+                            error: Some(err.message()),
+                        },
+                    );
+                    return;
+                }
                 // Keep the file alive under MicTestState; Save/Delete/close act
                 // on it from here on.
                 state.mic_test.adopt(recording);

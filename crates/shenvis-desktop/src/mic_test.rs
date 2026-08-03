@@ -91,11 +91,28 @@ pub struct FinishedPayload {
 /// microphone" sends the user hunting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MicTestError {
-    PermissionDenied { detail: String },
+    PermissionDenied {
+        detail: String,
+    },
     NoDevice,
-    DeviceLost { detail: String },
-    NoAudio { device: String },
-    WriteFailed { detail: String },
+    DeviceLost {
+        detail: String,
+    },
+    NoAudio {
+        device: String,
+    },
+    /// Frames arrived but carried no signal — a warming-up or muted device.
+    ///
+    /// Distinct from [`Self::NoAudio`], which means the device delivered nothing
+    /// at all: here the recording is a valid WAV full of zeros, so only the peak
+    /// distinguishes it from a successful test.
+    SilentAudio {
+        device: String,
+        peak: String,
+    },
+    WriteFailed {
+        detail: String,
+    },
     Cancelled,
 }
 
@@ -106,6 +123,7 @@ impl MicTestError {
             MicTestError::NoDevice => "mic_test.no_device",
             MicTestError::DeviceLost { .. } => "mic_test.device_lost",
             MicTestError::NoAudio { .. } => "mic_test.no_audio",
+            MicTestError::SilentAudio { .. } => "mic_test.silent_audio",
             MicTestError::WriteFailed { .. } => "mic_test.write_failed",
             MicTestError::Cancelled => "mic_test.cancelled",
         }
@@ -127,6 +145,12 @@ impl MicTestError {
             MicTestError::NoAudio { device } => format!(
                 "{device} opened but delivered no audio. Check that it is not muted in Windows and \
                  that the right input is selected, then record again."
+            ),
+            MicTestError::SilentAudio { device, peak } => format!(
+                "{device} recorded {peak}, which is silence. Some microphones need up to half a \
+                 minute after the app opens them before they deliver sound — wait a moment and \
+                 record again. If it stays silent, check that the device is not muted and that \
+                 Settings → Privacy & security → Microphone allows desktop apps."
             ),
             MicTestError::WriteFailed { detail } => {
                 format!("Could not write the test recording ({detail}). Check free disk space.")
@@ -304,6 +328,10 @@ mod tests {
             MicTestError::NoAudio {
                 device: "Mic".into(),
             },
+            MicTestError::SilentAudio {
+                device: "Mic".into(),
+                peak: "-90.0 dBFS".into(),
+            },
             MicTestError::WriteFailed { detail: "x".into() },
             MicTestError::Cancelled,
         ];
@@ -314,7 +342,7 @@ mod tests {
                 .iter()
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            6
+            7
         );
         // Every *failure* message must be actionable, not a bare restatement.
         // `Cancelled` is exempt: the user did it on purpose and there is nothing
@@ -410,6 +438,38 @@ mod tests {
         state.finish();
         assert!(!state.is_running());
         assert!(state.begin().is_ok(), "a new run is allowed after finish");
+    }
+
+    /// The silent-audio message must name the warm-up, not just repeat the peak.
+    ///
+    /// This is the difference between a user waiting ten seconds and retrying, and
+    /// a user concluding the app is broken — the dev machine's Realtek array
+    /// delivers ~20 s of zeros before any signal arrives.
+    #[test]
+    fn the_silent_audio_message_explains_the_warm_up() {
+        let err = MicTestError::SilentAudio {
+            device: "Microphone Array".into(),
+            peak: "-90.0 dBFS".into(),
+        };
+        let msg = err.message();
+        assert!(msg.contains("Microphone Array"), "names the device: {msg}");
+        assert!(
+            msg.contains("-90.0 dBFS"),
+            "quotes the measured peak: {msg}"
+        );
+        assert!(
+            msg.contains("need up to half a minute") || msg.contains("wait"),
+            "tells the user to wait and retry: {msg}"
+        );
+        assert!(msg.contains("muted"), "and covers the other cause: {msg}");
+        assert_ne!(
+            err.code(),
+            MicTestError::NoAudio {
+                device: "Microphone Array".into()
+            }
+            .code(),
+            "silent audio and no audio are different failures"
+        );
     }
 
     #[test]

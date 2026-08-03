@@ -132,7 +132,30 @@ impl RecordingSummary {
             None => "-inf dBFS".to_string(),
         }
     }
+
+    /// True when the file contains no usable signal.
+    ///
+    /// Frames arriving is not the same as *audio* arriving. A Realtek array on
+    /// this dev machine delivers ~20 s of exact zeros after a capture stream
+    /// opens, so `samples_written > 0` is satisfied while every sample is 0 —
+    /// a five-second recording then "succeeds" and reports silence, which reads
+    /// as a broken app rather than a warming-up device.
+    ///
+    /// The threshold is deliberately above true digital zero: a peak of 1/32768
+    /// (-90 dBFS) is a single LSB of dither, not speech. -70 dBFS is roughly two
+    /// orders of magnitude below quiet speech, so no real utterance falls below
+    /// it while dither and DC offset do.
+    pub fn is_effectively_silent(&self) -> bool {
+        match self.peak_dbfs {
+            None => true,
+            Some(db) => db < SILENCE_DBFS,
+        }
+    }
 }
+
+/// Peak below which a recording carries no usable signal. See
+/// [`RecordingSummary::is_effectively_silent`].
+pub const SILENCE_DBFS: f32 = -70.0;
 
 /// Convert a linear peak magnitude to dBFS. `None` when the peak is zero.
 pub fn peak_dbfs(peak: f32) -> Option<f32> {
@@ -468,5 +491,67 @@ mod tests {
         assert_eq!(summary.peak_dbfs, None);
         assert_eq!(summary.peak_label(), "-inf dBFS");
         assert_eq!(summary.clipped_samples, 0);
+    }
+
+    /// Digital zero is silent, and so is a signal that is only dither.
+    ///
+    /// The second case is the one that matters: a warming-up device writes real
+    /// frames whose samples are 0 or ±1 LSB, so `samples_written > 0` passes and
+    /// only the peak reveals there is nothing there.
+    #[test]
+    fn a_dither_only_recording_is_effectively_silent() {
+        let mut sink = MemoryRecordingSink::new(16_000, 1);
+        // ±1 LSB at 16-bit ≈ -90 dBFS.
+        let one_lsb = 1.0 / 32768.0;
+        let mut block = vec![0.0f32; 16_000];
+        block[100] = one_lsb;
+        block[200] = -one_lsb;
+        sink.write(&block).unwrap();
+        let summary = Box::new(sink).finalize().unwrap();
+
+        assert!(summary.samples_written > 0, "frames did arrive");
+        assert!(summary.peak > 0.0, "and the peak is not exactly zero");
+        assert!(
+            summary.is_effectively_silent(),
+            "but {} carries no signal",
+            summary.peak_label()
+        );
+    }
+
+    #[test]
+    fn digital_zero_is_effectively_silent() {
+        let mut sink = MemoryRecordingSink::new(16_000, 1);
+        sink.write(&vec![0.0; 16_000]).unwrap();
+        let summary = Box::new(sink).finalize().unwrap();
+        assert!(summary.is_effectively_silent());
+    }
+
+    /// Quiet speech must NOT be classified as silence.
+    ///
+    /// Without this the threshold could be set arbitrarily high and every test
+    /// above would still pass — the complement is what pins it down.
+    #[test]
+    fn quiet_but_real_audio_is_not_silent() {
+        // -60 dBFS: quieter than the -60.6 dBFS the dev machine's mic produced
+        // once warm, so a real (if faint) signal.
+        let quiet = 10f32.powf(-60.0 / 20.0);
+        let mut sink = MemoryRecordingSink::new(16_000, 1);
+        let mut block = vec![0.0f32; 16_000];
+        block[10] = quiet;
+        sink.write(&block).unwrap();
+        let summary = Box::new(sink).finalize().unwrap();
+        assert!(
+            !summary.is_effectively_silent(),
+            "{} is faint but real audio",
+            summary.peak_label()
+        );
+    }
+
+    #[test]
+    fn normal_speech_level_is_not_silent() {
+        let mut sink = MemoryRecordingSink::new(16_000, 1);
+        sink.write(&[0.3; 16_000]).unwrap();
+        let summary = Box::new(sink).finalize().unwrap();
+        assert!(!summary.is_effectively_silent());
     }
 }
