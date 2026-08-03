@@ -182,7 +182,9 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     let (producer, mut consumer) = ring.into_parts();
 
     // Use the *persisted* device and gain, so a restart keeps dictating through
-    // the microphone the user chose.
+    // the microphone the user chose. An absent saved device degrades to the
+    // default rather than blocking dictation, and the preference is left intact
+    // so it is honoured again when the device returns.
     let (device_pref, gain_pref) = {
         let s = state.settings.read().unwrap();
         (s.input_device.clone(), s.gain)
@@ -193,8 +195,9 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
         GainSetting::Manual(f) => shenvis_audio::GainMode::Manual(f),
     });
 
-    let capture = shenvis_audio::capture::open_capture_stream(device_pref.as_deref(), producer);
-    let (stream, err_rx, sample_rate) = match capture {
+    let capture =
+        shenvis_audio::capture::open_capture_stream_with_fallback(device_pref.as_deref(), producer);
+    let (stream, err_rx, sample_rate, opened) = match capture {
         Ok(v) => v,
         Err(e) => {
             let _ = app.emit(
@@ -208,6 +211,20 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             return;
         }
     };
+    if opened.fell_back {
+        // Report the substitution without touching the stored preference.
+        let _ = app.emit(
+            EVENT_ERROR,
+            ErrorPayload {
+                code: "capture.deviceFallback".into(),
+                message: format!(
+                    "saved microphone {:?} is unavailable; using {:?} for now (your preference is unchanged)",
+                    opened.requested.as_deref().unwrap_or("(default)"),
+                    opened.name
+                ),
+            },
+        );
+    }
 
     let chunk_size = (sample_rate as usize) / 50; // 20 ms per block
     let mut resampler = match Resampler16k::new(sample_rate as usize, chunk_size) {

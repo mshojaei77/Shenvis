@@ -56,24 +56,96 @@ pub fn list_devices() -> Vec<DeviceInfo> {
         .unwrap_or_default()
 }
 
+/// Which device a capture stream actually opened, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedDevice {
+    /// Name of the device actually in use.
+    pub name: String,
+    /// The preference that was asked for, when one was given.
+    pub requested: Option<String>,
+    /// True when `requested` was unavailable and the system default was used.
+    ///
+    /// The caller must **not** rewrite the stored preference in this case: a USB
+    /// microphone that is merely unplugged should still be selected when it comes
+    /// back, and silently overwriting the preference would lose the user's choice
+    /// the first time they undocked.
+    pub fell_back: bool,
+}
+
+/// Open a capture stream, falling back to the system default when the requested
+/// device is unavailable.
+///
+/// A saved microphone that is currently absent (unplugged, disabled, renamed by a
+/// driver update) must not stop dictation — it degrades to the default input and
+/// reports the substitution so the UI can say so.
+pub fn open_capture_stream_with_fallback(
+    device_name: Option<&str>,
+    producer: HeapProd<f32>,
+) -> Result<(cpal::Stream, Receiver<CaptureError>, u32, OpenedDevice), CaptureError> {
+    let host = cpal::default_host();
+
+    // Resolve the preference first so the fallback decision is explicit rather
+    // than a side effect of an error path.
+    let (device, fell_back) = match device_name {
+        Some(requested) => match find_input_device(&host, requested) {
+            Some(d) => (d, false),
+            None => (
+                host.default_input_device().ok_or(CaptureError::NoDevice)?,
+                true,
+            ),
+        },
+        None => (
+            host.default_input_device().ok_or(CaptureError::NoDevice)?,
+            false,
+        ),
+    };
+
+    let name = device.name().unwrap_or_else(|_| "default".into());
+    let (stream, err_rx, sample_rate) = build_stream(device, producer)?;
+    Ok((
+        stream,
+        err_rx,
+        sample_rate,
+        OpenedDevice {
+            name,
+            requested: device_name.map(str::to_string),
+            fell_back,
+        },
+    ))
+}
+
+fn find_input_device(host: &cpal::Host, name: &str) -> Option<cpal::Device> {
+    host.input_devices()
+        .ok()?
+        .find(|d| d.name().map(|n| n == name).unwrap_or(false))
+}
+
 /// Open a capture stream. `on_frames` receives mono f32 blocks on the audio
 /// thread; the callback must only push into a bounded buffer (use the
 /// producer half of an `AudioRingBuffer`). Returns the live stream, an error
 /// receiver, and the device sample rate (needed to build the resampler).
+///
+/// Fails with [`CaptureError::NoDevice`] when a *named* device is missing. Use
+/// [`open_capture_stream_with_fallback`] when an absent preference should degrade
+/// to the default instead.
 pub fn open_capture_stream(
     device_name: Option<&str>,
     producer: HeapProd<f32>,
 ) -> Result<(cpal::Stream, Receiver<CaptureError>, u32), CaptureError> {
     let host = cpal::default_host();
     let device = match device_name {
-        Some(name) => host
-            .input_devices()
-            .map_err(|e| CaptureError::Cpal(e.to_string()))?
-            .find(|d| d.name().map(|n| n == name).unwrap_or(false))
-            .ok_or(CaptureError::NoDevice)?,
+        Some(name) => find_input_device(&host, name).ok_or(CaptureError::NoDevice)?,
         None => host.default_input_device().ok_or(CaptureError::NoDevice)?,
     };
+    build_stream(device, producer)
+}
 
+/// Shared stream construction for both entry points.
+fn build_stream(
+    device: cpal::Device,
+    producer: HeapProd<f32>,
+) -> Result<(cpal::Stream, Receiver<CaptureError>, u32), CaptureError> {
     let config = device
         .default_input_config()
         .map_err(|e| CaptureError::NoConfig(e.to_string()))?;
@@ -151,4 +223,94 @@ pub fn open_capture_stream(
         .play()
         .map_err(|e| CaptureError::Cpal(e.to_string()))?;
     Ok((stream, err_rx, sample_rate))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ring::AudioRingBuffer;
+
+    /// True when the host has any input device; most of these tests are
+    /// meaningless on a machine with no microphone (CI containers).
+    fn has_input() -> bool {
+        cpal::default_host().default_input_device().is_some()
+    }
+
+    #[test]
+    fn a_named_device_that_does_not_exist_is_an_error_without_fallback() {
+        let ring = AudioRingBuffer::new(1_024);
+        let (producer, _c) = ring.into_parts();
+        // `cpal::Stream` is not `Debug`, so the Ok arm cannot be unwrapped in a
+        // message; match instead.
+        match open_capture_stream(Some("Nonexistent Device 9000"), producer) {
+            Err(CaptureError::NoDevice) => {}
+            Err(other) => panic!("expected NoDevice, got {other}"),
+            Ok(_) => panic!("a nonexistent device must not open a stream"),
+        }
+    }
+
+    #[test]
+    fn an_absent_named_device_falls_back_and_says_so() {
+        if !has_input() {
+            eprintln!("skipped: no input device on this host");
+            return;
+        }
+        let ring = AudioRingBuffer::new(48_000);
+        let (producer, _c) = ring.into_parts();
+        let (stream, _err, rate, opened) =
+            open_capture_stream_with_fallback(Some("Nonexistent Device 9000"), producer).unwrap();
+
+        assert!(opened.fell_back, "must report the substitution");
+        assert_eq!(
+            opened.requested.as_deref(),
+            Some("Nonexistent Device 9000"),
+            "the requested name is echoed back so the UI can name it"
+        );
+        assert_ne!(
+            opened.name, "Nonexistent Device 9000",
+            "the opened device is a real one"
+        );
+        assert!(rate > 0);
+        drop(stream);
+    }
+
+    #[test]
+    fn an_available_device_is_not_reported_as_a_fallback() {
+        if !has_input() {
+            eprintln!("skipped: no input device on this host");
+            return;
+        }
+        let Some(default_name) = list_devices()
+            .into_iter()
+            .find(|d| d.is_default)
+            .map(|d| d.name)
+        else {
+            eprintln!("skipped: no default input device");
+            return;
+        };
+        let ring = AudioRingBuffer::new(48_000);
+        let (producer, _c) = ring.into_parts();
+        let (stream, _err, _rate, opened) =
+            open_capture_stream_with_fallback(Some(&default_name), producer).unwrap();
+        assert!(!opened.fell_back, "an available device is not a fallback");
+        assert_eq!(opened.name, default_name);
+        drop(stream);
+    }
+
+    #[test]
+    fn no_preference_is_not_a_fallback() {
+        if !has_input() {
+            eprintln!("skipped: no input device on this host");
+            return;
+        }
+        let ring = AudioRingBuffer::new(48_000);
+        let (producer, _c) = ring.into_parts();
+        let (stream, _err, _rate, opened) =
+            open_capture_stream_with_fallback(None, producer).unwrap();
+        // Using the default *because none was requested* is not a substitution;
+        // conflating the two would show the user a spurious warning every launch.
+        assert!(!opened.fell_back);
+        assert_eq!(opened.requested, None);
+        drop(stream);
+    }
 }

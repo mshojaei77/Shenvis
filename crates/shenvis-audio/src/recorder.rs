@@ -218,12 +218,15 @@ pub fn record_from_device(
     options: &RecordingOptions,
     cancel: &AtomicBool,
     progress: ProgressFn<'_>,
-) -> Result<(RecordingSummary, u32), RecordingError> {
+) -> Result<(RecordingSummary, u32, crate::capture::OpenedDevice), RecordingError> {
     // Ring sized for ~2 s at 48 kHz so a slow disk cannot drop frames.
     let ring = AudioRingBuffer::new(48_000 * 2);
     let (producer, mut consumer) = ring.into_parts();
-    let (stream, err_rx, sample_rate) = crate::capture::open_capture_stream(device_name, producer)
-        .map_err(|e| RecordingError::Capture(e.to_string()))?;
+    // Fall back to the default input when the saved device is absent, rather than
+    // refusing to record at all.
+    let (stream, err_rx, sample_rate, opened) =
+        crate::capture::open_capture_stream_with_fallback(device_name, producer)
+            .map_err(|e| RecordingError::Capture(e.to_string()))?;
 
     // The sink is built for the *output* rate, which is 16 kHz whenever
     // resampling is on — writing the device rate into the WAV header while
@@ -246,7 +249,7 @@ pub fn record_from_device(
     );
     // Drop the stream before returning so the device is released even on error.
     drop(stream);
-    result.map(|s| (s, output_rate))
+    result.map(|s| (s, output_rate, opened))
 }
 
 /// Same as [`drain_to_sink`] with no progress reporting.

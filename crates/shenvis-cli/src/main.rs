@@ -216,7 +216,7 @@ fn cmd_record(
     } else {
         println!("device={device_label}");
         let out_for_sink = output.clone();
-        let (summary, _rate) = shenvis_audio::recorder::record_from_device(
+        let (summary, _rate, opened) = shenvis_audio::recorder::record_from_device(
             device.as_deref(),
             move |sample_rate| {
                 Ok(Box::new(WavRecordingSink::create(
@@ -230,6 +230,13 @@ fn cmd_record(
             &mut |_written, _peak| {},
         )
         .map_err(|e| e.to_string())?;
+        if opened.fell_back {
+            println!(
+                "warning: {:?} unavailable, recorded with {:?} instead",
+                opened.requested.as_deref().unwrap_or("(default)"),
+                opened.name
+            );
+        }
         summary
     };
 
