@@ -32,10 +32,21 @@ shenvis-storage = { path = "../shenvis-storage" }
 shenvis-platform = { path = "../shenvis-platform" }
 
 [features]
-default = ["shenava"]
+# Silero is on by default: it links the *same* pinned ONNX Runtime that `shenava`
+# already pulls in, so enabling it costs no extra dependency or binary weight —
+# and leaving it off silently degraded endpointing and first-phoneme retention
+# for anyone who built with plain `cargo build`.
+#
+# `download` is on by default too: without it the Models screen can list models
+# but not install them, which is a dead end for a first-run user. It is still a
+# separate flag so a privacy-audited build can drop the only socket-capable
+# dependency (ureq) with `--no-default-features --features shenava,silero`.
+default = ["shenava", "silero", "download"]
 # Compile the Shenava ONNX adapter (links ONNX Runtime, CPU only).
 shenava = ["shenvis-asr/shenava"]
 # Compile the Silero VAD backend. Without it the app falls back to EnergyVad
 # and says so in Diagnostics; both link the same pinned ONNX Runtime.
 silero = ["shenvis-audio/silero"]
+# Real HTTP model downloads from Hugging Face.
+download = ["shenvis-asr/download"]
 
