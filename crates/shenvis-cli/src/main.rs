@@ -10,7 +10,7 @@ use shenvis_asr::shenava::install::{never_cancelled, InstallStatus, ReuseExistin
 use shenvis_asr::shenava::ModelService;
 use shenvis_audio::ring::AudioRingBuffer;
 use shenvis_audio::{GainMode, RecordingOptions, WavRecordingSink};
-use shenvis_storage::HistoryStore;
+use shenvis_storage::{HistoryStore, SettingsStore};
 
 #[derive(Parser)]
 #[command(
@@ -71,6 +71,14 @@ enum Command {
     },
     /// Audio diagnostics: enumerate devices and report input levels.
     Doctor,
+    /// Read or change persisted settings — the same document the desktop uses.
+    ///
+    /// Both read the one SQLite database, so this is how you verify persistence
+    /// without a GUI, and how a headless machine configures Shenvis.
+    Settings {
+        #[command(subcommand)]
+        action: SettingsAction,
+    },
     /// Transcribe a 16 kHz mono WAV file with the installed Shenava model.
     ///
     /// Prints the raw ASR transcript (no NLP normalisation), which is what the
@@ -110,6 +118,24 @@ enum ModelAction {
     Path { id: String },
 }
 
+#[derive(Subcommand)]
+enum SettingsAction {
+    /// Print the persisted settings as JSON, with the load provenance.
+    Show {
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+    /// Set one field. Validated before the write; nothing changes on rejection.
+    Set {
+        /// Field: `device`, `gain`, `ptt`, `toggle`, `language`, `theme`.
+        field: String,
+        /// New value. For `device`, `-` or `default` clears the preference.
+        value: String,
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+}
+
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
@@ -125,6 +151,7 @@ fn main() {
         Command::Model { action } => cmd_model(action),
         Command::History { limit, db } => cmd_history(limit, db),
         Command::Doctor => cmd_doctor(),
+        Command::Settings { action } => cmd_settings(action),
         Command::Transcribe {
             wav,
             model_dir,
@@ -460,6 +487,86 @@ fn cmd_history(limit: usize, db: Option<PathBuf>) -> Result<(), String> {
         println!("[{}] {}  ->  {}", rec.id, rec.raw_text, rec.normalized_text);
     }
     Ok(())
+}
+
+/// Read or change the persisted settings document.
+///
+/// Reads and writes the *same* SQLite database the desktop uses, which is what
+/// makes "CLI and desktop read identical settings" checkable by hand.
+fn cmd_settings(action: SettingsAction) -> Result<(), String> {
+    match action {
+        SettingsAction::Show { db } => {
+            let path = db.unwrap_or_else(default_db_path);
+            let store = SettingsStore::open(&path).map_err(|e| e.to_string())?;
+            let loaded = store.load().map_err(|e| e.to_string())?;
+            println!("db={}", path.display());
+            println!("origin={:?}", loaded.origin);
+            if let Some(w) = loaded.warning() {
+                println!("warning={w}");
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&loaded.settings).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        SettingsAction::Set { field, value, db } => {
+            let path = db.unwrap_or_else(default_db_path);
+            let mut store = SettingsStore::open(&path).map_err(|e| e.to_string())?;
+            let mut settings = store.load().map_err(|e| e.to_string())?.settings;
+
+            match field.as_str() {
+                "device" => {
+                    settings.input_device = match value.as_str() {
+                        "-" | "default" | "" => None,
+                        name => Some(name.to_string()),
+                    }
+                }
+                "gain" => settings.gain = parse_gain_setting(&value)?,
+                "ptt" => settings.push_to_talk_hotkey = value.clone(),
+                "toggle" => settings.toggle_hotkey = value.clone(),
+                "language" => {
+                    settings.language = match value.as_str() {
+                        "fa" => shenvis_core::settings::Language::Fa,
+                        "en" => shenvis_core::settings::Language::En,
+                        other => return Err(format!("unknown language {other:?} (fa|en)")),
+                    }
+                }
+                "theme" => {
+                    settings.theme = match value.as_str() {
+                        "dark" => shenvis_core::settings::Theme::Dark,
+                        "light" => shenvis_core::settings::Theme::Light,
+                        other => return Err(format!("unknown theme {other:?} (dark|light)")),
+                    }
+                }
+                other => {
+                    return Err(format!(
+                        "unknown field {other:?} (device|gain|ptt|toggle|language|theme)"
+                    ))
+                }
+            }
+
+            // `save` validates first; a rejected document leaves the database and
+            // the previous values untouched.
+            store.save(&settings).map_err(|e| e.to_string())?;
+            println!("{field}={value}");
+            println!("saved to {}", path.display());
+            Ok(())
+        }
+    }
+}
+
+/// Parse a gain spec into the persisted representation.
+fn parse_gain_setting(spec: &str) -> Result<shenvis_core::settings::GainSetting, String> {
+    use shenvis_core::settings::GainSetting;
+    match spec.trim().to_ascii_lowercase().as_str() {
+        "neutral" | "none" => Ok(GainSetting::Neutral),
+        "quiet" | "auto" => Ok(GainSetting::Quiet),
+        other => other
+            .parse::<f32>()
+            .map(GainSetting::Manual)
+            .map_err(|_| format!("cannot parse gain {spec:?} (neutral|quiet|0.25-4.0)")),
+    }
 }
 
 fn cmd_doctor() -> Result<(), String> {

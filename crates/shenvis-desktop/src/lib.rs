@@ -635,11 +635,141 @@ fn get_settings_warning(state: State<'_, Arc<AppState>>) -> Option<String> {
     state.settings_warning.lock().unwrap().clone()
 }
 
-/// Validate, persist, then adopt — in that order.
+/// Which action a global accelerator drives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HotkeyRole {
+    PushToTalk,
+    Toggle,
+}
+
+/// Register one accelerator for `role`.
+fn register_one(app: &AppHandle, shortcut: Shortcut, role: HotkeyRole) -> Result<(), String> {
+    let manager = app.global_shortcut();
+    match role {
+        HotkeyRole::PushToTalk => manager
+            .on_shortcut(shortcut, |app, _shortcut, event| {
+                if event.state() == ShortcutState::Pressed {
+                    let _ = start_dictation(app.clone(), app.state(), DictationMode::Hold);
+                } else {
+                    let _ = stop_dictation(app.state());
+                }
+            })
+            .map_err(|e| format!("{shortcut:?}: {e}")),
+        HotkeyRole::Toggle => manager
+            .on_shortcut(shortcut, |app, _shortcut, event| {
+                if event.state() != ShortcutState::Pressed {
+                    return;
+                }
+                let running = app.state::<Arc<AppState>>().running.load(Ordering::SeqCst);
+                if running {
+                    let _ = stop_dictation(app.state());
+                } else {
+                    let _ = start_dictation(app.clone(), app.state(), DictationMode::Toggle);
+                }
+            })
+            .map_err(|e| format!("{shortcut:?}: {e}")),
+    }
+}
+
+/// Apply a hotkey change with **register-before-persist** ordering.
 ///
-/// A rejected or unwritable document leaves both the database and `AppState`
-/// untouched, and shortcuts are re-registered only after the write succeeds. Any
-/// other order risks the app running on settings that are not what is stored.
+/// ```text
+/// parse + validate → tentatively register new → persist → unregister old
+/// ```
+///
+/// Rationale: persisting first can store an accelerator the OS refuses, so the
+/// next launch silently has no working hotkey. Registering first means a refusal
+/// is detected while the old shortcut is still live and the stored document is
+/// still the old one.
+///
+/// * registration failure → old shortcut stays registered, nothing is stored;
+/// * persistence failure → the tentative registration is undone and the old
+///   accelerators are re-registered, so behaviour matches what is on disk.
+///
+/// Only accelerators that actually *change* are touched. Re-registering an
+/// unchanged accelerator would either fail as already-claimed or, worse, be
+/// removed by the subsequent unregister of the old pair.
+fn apply_hotkey_change(
+    app: &AppHandle,
+    previous: &AppSettings,
+    next: &AppSettings,
+    persist: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let old_pairs = [
+        (
+            previous.push_to_talk_hotkey.as_str(),
+            HotkeyRole::PushToTalk,
+        ),
+        (previous.toggle_hotkey.as_str(), HotkeyRole::Toggle),
+    ];
+    let new_pairs = [
+        (next.push_to_talk_hotkey.as_str(), HotkeyRole::PushToTalk),
+        (next.toggle_hotkey.as_str(), HotkeyRole::Toggle),
+    ];
+
+    // Parse everything up front: a malformed accelerator must not leave the
+    // registration half-applied.
+    let mut to_register: Vec<(Shortcut, HotkeyRole)> = Vec::new();
+    for (spec, role) in new_pairs {
+        let parsed = parse_shortcut(spec)?;
+        let unchanged = old_pairs.iter().any(|(old, r)| {
+            *r == role && parse_shortcut(old).map(|s| s == parsed).unwrap_or(false)
+        });
+        if !unchanged {
+            to_register.push((parsed, role));
+        }
+    }
+
+    // Tentatively register the new accelerators.
+    let mut registered: Vec<Shortcut> = Vec::new();
+    for (shortcut, role) in &to_register {
+        if let Err(e) = register_one(app, *shortcut, *role) {
+            // Undo the partial registration; the old shortcuts were never touched.
+            for done in &registered {
+                let _ = app.global_shortcut().unregister(*done);
+            }
+            return Err(format!("shortcut rejected by the system: {e}"));
+        }
+        registered.push(*shortcut);
+    }
+
+    // Persist only after the OS has accepted the new accelerators.
+    if let Err(e) = persist() {
+        for done in &registered {
+            let _ = app.global_shortcut().unregister(*done);
+        }
+        // Restore whatever the old pair was, so behaviour matches disk again.
+        for (spec, role) in old_pairs {
+            if let Ok(parsed) = parse_shortcut(spec) {
+                let _ = register_one(app, parsed, role);
+            }
+        }
+        return Err(e);
+    }
+
+    // The write succeeded: release the accelerators that are no longer used.
+    for (spec, role) in old_pairs {
+        let Ok(parsed) = parse_shortcut(spec) else {
+            continue;
+        };
+        let still_used = to_register.iter().any(|(s, _)| *s == parsed)
+            || new_pairs.iter().any(|(spec_new, r)| {
+                *r == role
+                    && parse_shortcut(spec_new)
+                        .map(|s| s == parsed)
+                        .unwrap_or(false)
+            });
+        if !still_used {
+            let _ = app.global_shortcut().unregister(parsed);
+        }
+    }
+    Ok(())
+}
+
+/// Validate, register, persist, adopt — in that order.
+///
+/// A rejected document, a refused accelerator, or a failed write all leave both
+/// the database and `AppState` untouched.
 #[tauri::command]
 fn set_settings(
     app: AppHandle,
@@ -656,35 +786,18 @@ fn set_settings(
             .join("; "));
     }
 
-    // 2. Persist. On failure the in-memory settings are deliberately not
-    //    updated: the user would otherwise see a change that vanishes on
-    //    restart.
-    {
+    let previous = state.settings.read().unwrap().clone();
+
+    // 2 + 3. Register the new accelerators, then persist — see
+    //         `apply_hotkey_change` for why that order.
+    let persist = || -> Result<(), String> {
         let mut store = state.settings_store.lock().unwrap();
-        store.save(&settings).map_err(|e| e.to_string())?;
-    }
-
-    // 3. Adopt.
-    let previous = {
-        let mut guard = state.settings.write().unwrap();
-        let previous = guard.clone();
-        *guard = settings.clone();
-        previous
+        store.save(&settings).map_err(|e| e.to_string())
     };
+    apply_hotkey_change(&app, &previous, &settings, persist)?;
 
-    // 4. Re-register shortcuts only now. If the OS refuses the new accelerators,
-    //    roll the in-memory value back so state and behaviour stay consistent —
-    //    the stored document is still the new one, and the next start will report
-    //    the same registration failure rather than silently disagreeing.
-    if previous.push_to_talk_hotkey != settings.push_to_talk_hotkey
-        || previous.toggle_hotkey != settings.toggle_hotkey
-    {
-        if let Err(e) = reregister_shortcuts(&app, &settings) {
-            *state.settings.write().unwrap() = previous.clone();
-            let _ = reregister_shortcuts(&app, &previous);
-            return Err(format!("shortcut rejected by the system: {e}"));
-        }
-    }
+    // 4. Adopt only once both the OS and the database have accepted it.
+    *state.settings.write().unwrap() = settings;
     Ok(())
 }
 
@@ -813,58 +926,25 @@ fn fixed_shortcuts() -> (Shortcut, Shortcut) {
     )
 }
 
-/// Register push-to-talk and toggle from `settings`, replacing any previous pair.
-///
-/// Not generic over `Runtime`: the command handlers it wires up take the concrete
-/// `AppHandle`, so a generic signature would not compile against them.
-///
-/// Returns `Err` when the OS refuses an accelerator (already claimed by another
-/// application, for instance), which is what lets `set_settings` roll back rather
-/// than leave the app with no working hotkey.
-fn reregister_shortcuts(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
-    let ptt = parse_shortcut(&settings.push_to_talk_hotkey)?;
-    let toggle = parse_shortcut(&settings.toggle_hotkey)?;
-
-    let manager = app.global_shortcut();
-    // Unregister by value; ignore failures for shortcuts that were never
-    // registered (first call, or a previous registration that itself failed).
-    let _ = manager.unregister(ptt);
-    let _ = manager.unregister(toggle);
-
-    manager
-        .on_shortcut(ptt, |app, _shortcut, event| {
-            if event.state() == ShortcutState::Pressed {
-                let _ = start_dictation(app.clone(), app.state(), DictationMode::Hold);
-            } else {
-                let _ = stop_dictation(app.state());
-            }
-        })
-        .map_err(|e| format!("push-to-talk {:?}: {e}", settings.push_to_talk_hotkey))?;
-
-    manager
-        .on_shortcut(toggle, |app, _shortcut, event| {
-            if event.state() != ShortcutState::Pressed {
-                return;
-            }
-            let running = app.state::<Arc<AppState>>().running.load(Ordering::SeqCst);
-            if running {
-                let _ = stop_dictation(app.state());
-            } else {
-                let _ = start_dictation(app.clone(), app.state(), DictationMode::Toggle);
-            }
-        })
-        .map_err(|e| format!("toggle {:?}: {e}", settings.toggle_hotkey))?;
-
-    Ok(())
-}
-
 /// Startup registration: the persisted pair plus the fixed cancel/undo keys.
 ///
 /// A shortcut the OS refuses is reported and skipped — the app still starts,
 /// because losing a hotkey is not a reason to fail to launch.
 fn register_shortcuts(app: &tauri::App, settings: &AppSettings) {
-    if let Err(e) = reregister_shortcuts(app.handle(), settings) {
-        eprintln!("[shenvis] shortcut unavailable (already in use?): {e}");
+    for (spec, role) in [
+        (&settings.push_to_talk_hotkey, HotkeyRole::PushToTalk),
+        (&settings.toggle_hotkey, HotkeyRole::Toggle),
+    ] {
+        match parse_shortcut(spec) {
+            Ok(parsed) => {
+                if let Err(e) = register_one(app.handle(), parsed, role) {
+                    eprintln!("[shenvis] shortcut unavailable (already in use?): {e}");
+                } else {
+                    eprintln!("[shenvis] registered {role:?} = {spec}");
+                }
+            }
+            Err(e) => eprintln!("[shenvis] stored shortcut is unusable: {e}"),
+        }
     }
 
     let (cancel, undo) = fixed_shortcuts();

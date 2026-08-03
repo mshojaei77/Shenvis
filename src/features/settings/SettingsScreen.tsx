@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { AppSettings } from "../../lib/types";
-import { setSettings } from "../../lib/ipc";
+import type { AppSettings, DeviceInfo } from "../../lib/types";
+import { getDevices, setSettings } from "../../lib/ipc";
 import type { ShenvisStrings } from "../../i18n/strings";
 
 interface SettingsScreenProps {
@@ -30,7 +30,12 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
   const [snippetRows, setSnippetRows] = useState<SnippetRow[]>(() => snippetRowsFrom(settings.snippets));
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    void getDevices().then(setDevices);
+  }, []);
 
   useEffect(() => {
     setDraft(settings);
@@ -188,19 +193,114 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
       </div>
 
       <div className="card settings-card">
+        <h2 className="card-title">{t.microphone}</h2>
+        <div className="setting-row">
+          <label className="setting-label" htmlFor="setting-device">
+            {t.inputDevice}
+          </label>
+          <select
+            id="setting-device"
+            className="select"
+            value={draft.inputDevice ?? ""}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              // "" means "system default", stored as null — an empty string
+              // would fail backend validation.
+              patch({ inputDevice: value === "" ? null : value });
+            }}
+          >
+            <option value="">{t.systemDefaultDevice}</option>
+            {devices.map((device) => (
+              <option key={device.name} value={device.name}>
+                {device.name}
+              </option>
+            ))}
+            {/* A saved device that is currently unplugged must remain selected
+                and visible, otherwise opening Settings would silently reset the
+                preference to the default. */}
+            {draft.inputDevice !== null &&
+              !devices.some((d) => d.name === draft.inputDevice) && (
+                <option value={draft.inputDevice}>
+                  {draft.inputDevice} ({t.deviceUnavailable})
+                </option>
+              )}
+          </select>
+        </div>
+
+        <div className="setting-row">
+          <label className="setting-label" htmlFor="setting-gain">
+            {t.inputGain}
+          </label>
+          <select
+            id="setting-gain"
+            className="select"
+            value={draft.gain.mode}
+            onChange={(event) => {
+              const mode = event.currentTarget.value;
+              if (mode === "neutral") patch({ gain: { mode: "neutral" } });
+              else if (mode === "quiet") patch({ gain: { mode: "quiet" } });
+              else if (mode === "manual") patch({ gain: { mode: "manual", value: 2.0 } });
+            }}
+          >
+            <option value="neutral">{t.gainNeutral}</option>
+            <option value="quiet">{t.gainQuiet}</option>
+            <option value="manual">{t.gainManual}</option>
+          </select>
+        </div>
+
+        {draft.gain.mode === "manual" && (
+          <div className="setting-row">
+            <label className="setting-label" htmlFor="setting-gain-value">
+              {t.gainFactor}
+            </label>
+            <input
+              id="setting-gain-value"
+              className="input"
+              type="number"
+              min={0.25}
+              max={4}
+              step={0.25}
+              dir="ltr"
+              value={draft.gain.value}
+              onChange={(event) =>
+                patch({ gain: { mode: "manual", value: Number(event.currentTarget.value) } })
+              }
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="card settings-card">
         <h2 className="card-title">{t.hotkeys}</h2>
         <div className="setting-row">
-          <span className="setting-label">{t.pushToTalkHotkey}</span>
-          <code className="hotkey-chip" dir="ltr">
-            {draft.pushToTalkHotkey === "" ? "—" : draft.pushToTalkHotkey}
-          </code>
+          <label className="setting-label" htmlFor="setting-ptt">
+            {t.pushToTalkHotkey}
+          </label>
+          <input
+            id="setting-ptt"
+            className="input hotkey-input"
+            dir="ltr"
+            spellCheck={false}
+            placeholder="Ctrl+Shift+Space"
+            value={draft.pushToTalkHotkey}
+            onChange={(event) => patch({ pushToTalkHotkey: event.currentTarget.value })}
+          />
         </div>
         <div className="setting-row">
-          <span className="setting-label">{t.toggleHotkey}</span>
-          <code className="hotkey-chip" dir="ltr">
-            {draft.toggleHotkey === "" ? "—" : draft.toggleHotkey}
-          </code>
+          <label className="setting-label" htmlFor="setting-toggle">
+            {t.toggleHotkey}
+          </label>
+          <input
+            id="setting-toggle"
+            className="input hotkey-input"
+            dir="ltr"
+            spellCheck={false}
+            placeholder="Ctrl+Shift+Alt+Space"
+            value={draft.toggleHotkey}
+            onChange={(event) => patch({ toggleHotkey: event.currentTarget.value })}
+          />
         </div>
+        <p className="empty-note">{t.hotkeyHint}</p>
       </div>
 
       <div className="card settings-card">

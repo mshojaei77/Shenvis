@@ -66,6 +66,17 @@ export interface ShenvisStrings {
   saved: string;
   saveFailed: string;
   settingsWarning: string;
+  // Microphone + gain (TODO 55)
+  microphone: string;
+  inputDevice: string;
+  systemDefaultDevice: string;
+  deviceUnavailable: string;
+  inputGain: string;
+  gainNeutral: string;
+  gainQuiet: string;
+  gainManual: string;
+  gainFactor: string;
+  hotkeyHint: string;
   // History
   historyTitle: string;
   clearHistory: string;
@@ -172,6 +183,16 @@ export const fa: ShenvisStrings = {
   saved: "ذخیره شد",
   saveFailed: "ذخیره نشد",
   settingsWarning: "هشدار تنظیمات",
+  microphone: "میکروفون",
+  inputDevice: "دستگاه ورودی",
+  systemDefaultDevice: "پیش‌فرض سیستم",
+  deviceUnavailable: "در دسترس نیست",
+  inputGain: "بهره ورودی",
+  gainNeutral: "بدون تغییر",
+  gainQuiet: "تقویت خودکار برای صدای کم",
+  gainManual: "دستی",
+  gainFactor: "ضریب (۰.۲۵ تا ۴)",
+  hotkeyHint: "مثال: Ctrl+Shift+Space — میانبر باید حداقل یک کلید تغییردهنده داشته باشد.",
   historyTitle: "تاریخچه",
   clearHistory: "پاک کردن تاریخچه",
   emptyHistory: "هنوز دیکته‌ای ثبت نشده است.",
@@ -272,6 +293,16 @@ export const en: ShenvisStrings = {
   saved: "Saved",
   saveFailed: "Not saved",
   settingsWarning: "Settings warning",
+  microphone: "Microphone",
+  inputDevice: "Input device",
+  systemDefaultDevice: "System default",
+  deviceUnavailable: "unavailable",
+  inputGain: "Input gain",
+  gainNeutral: "Neutral",
+  gainQuiet: "Auto boost for quiet mics",
+  gainManual: "Manual",
+  gainFactor: "Factor (0.25–4)",
+  hotkeyHint: "Example: Ctrl+Shift+Space — a shortcut needs at least one modifier.",
   historyTitle: "History",
   clearHistory: "Clear history",
   emptyHistory: "No dictations yet.",
