@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { getAppStatus, getDevices } from "../../lib/ipc";
+import { getAppStatus, getDevices, getVadDiagnostics } from "../../lib/ipc";
 import { appendLogEntry, useShenvisEvents } from "../../lib/events";
 import type { ShenvisLogEntry } from "../../lib/events";
-import type { AppStatus, DeviceInfo } from "../../lib/types";
+import type { AppStatus, DeviceInfo, VadDiagnostics } from "../../lib/types";
 import type { ShenvisStrings } from "../../i18n/strings";
 import EventLog from "../../components/EventLog";
 import StatusPill from "../../components/StatusPill";
@@ -14,11 +14,19 @@ interface DiagnosticsScreenProps {
 export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps) {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  const [vad, setVad] = useState<VadDiagnostics | null>(null);
   const [log, setLog] = useState<ShenvisLogEntry[]>([]);
 
   useEffect(() => {
     void getAppStatus().then(setStatus);
     void getDevices().then(setDevices);
+    // The worker publishes VAD diagnostics while listening, so poll rather than
+    // reading once: latency percentiles only exist after frames have run.
+    void getVadDiagnostics().then(setVad);
+    const timer = window.setInterval(() => {
+      void getVadDiagnostics().then(setVad);
+    }, 1000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useShenvisEvents(
@@ -102,6 +110,67 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
                 </span>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card settings-card">
+        <h2 className="card-title">{t.vadBackend}</h2>
+        {vad === null ? (
+          <p className="empty-note">{t.vadNotMeasured}</p>
+        ) : (
+          <div className="diag-grid">
+            {vad.warning !== null && (
+              <div className="error-card" role="alert" dir="auto">
+                {vad.warning}
+              </div>
+            )}
+            <div className="setting-row">
+              <span className="setting-label">{t.vadBackendLabel}</span>
+              <span className={`badge ${vad.backend === "silero" ? "badge-ok" : "badge-dim"}`}>
+                {vad.backend}
+              </span>
+            </div>
+            {vad.modelRevision !== null && (
+              <div className="setting-row">
+                <span className="setting-label">{t.vadModelRevision}</span>
+                <code className="hotkey-chip" dir="ltr">
+                  {vad.modelRevision}
+                </code>
+              </div>
+            )}
+            <div className="setting-row">
+              <span className="setting-label">{t.vadFrameSamples}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {vad.frameSamples} ({vad.frameMs} ms)
+              </code>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.vadThreshold}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {vad.threshold.toFixed(2)} / {vad.negativeThreshold.toFixed(2)}
+              </code>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.vadPreRoll}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {vad.preRollMs} ms
+              </code>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.vadInferenceLatency}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {vad.inferenceP50Us === null || vad.inferenceP95Us === null
+                  ? t.vadNotMeasured
+                  : `p50 ${vad.inferenceP50Us} µs · p95 ${vad.inferenceP95Us} µs`}
+              </code>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.vadFramesProcessed}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {vad.framesProcessed}
+              </code>
+            </div>
           </div>
         )}
       </div>

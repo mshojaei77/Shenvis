@@ -11,6 +11,7 @@ import type {
   DictationMode,
   ModelInfo,
   TranscriptRecord,
+  VadDiagnostics,
 } from "./types";
 
 function guarded<T>(run: () => Promise<T>, fallback: T): Promise<T> {
@@ -59,6 +60,18 @@ export function getModels(): Promise<ModelInfo[]> {
 
 export function getDevices(): Promise<DeviceInfo[]> {
   return guarded<DeviceInfo[]>(() => invoke<DeviceInfo[]>("get_devices"), []);
+}
+
+/**
+ * VAD diagnostics for the active session. `null` until the dictation worker has
+ * published a snapshot (it does so at ~10 Hz while listening), so the panel must
+ * treat absence as "not measured yet" rather than as an error.
+ */
+export function getVadDiagnostics(): Promise<VadDiagnostics | null> {
+  return guarded<VadDiagnostics | null>(
+    () => invoke<VadDiagnostics | null>("get_vad_diagnostics"),
+    null,
+  );
 }
 
 export function getSettings(): Promise<AppSettings> {

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod engine_discovery;
+pub mod vad_backend;
 
 use engine_discovery::discover_engine;
 
@@ -28,7 +29,9 @@ use shenvis_audio::endpoint::{EndpointConfig, EndpointPhase, EndpointStateMachin
 use shenvis_audio::preroll::PreRoll;
 use shenvis_audio::resample::Resampler16k;
 use shenvis_audio::ring::AudioRingBuffer;
-use shenvis_audio::vad::{EnergyVad, SpeechGate, Vad, FRAME_MS, FRAME_SAMPLES};
+// `Vad` methods are reached through `Box<dyn Vad>`, so the trait itself does not
+// need to be in scope here; `vad_backend` owns backend selection.
+use shenvis_audio::vad::{SpeechGate, FRAME_MS, FRAME_SAMPLES};
 use shenvis_core::events::{
     DeviceLevelPayload, DictationMode, DictationState, ErrorPayload, FinalPayload,
     HistoryChangedPayload, PartialPayload, StateChangedPayload, EVENT_DEVICE_LEVEL, EVENT_ERROR,
@@ -59,6 +62,8 @@ pub struct AppState {
     pub cancel_requested: AtomicBool,
     /// Throttle device-level events to ~10 Hz.
     last_level_emit: Mutex<Instant>,
+    /// Latest VAD diagnostics, published by the dictation worker (TODO 71).
+    pub vad_diagnostics: vad_backend::VadDiagnosticsCell,
 }
 
 fn unix_now() -> u64 {
@@ -80,6 +85,7 @@ impl AppState {
             stop_requested: AtomicBool::new(false),
             cancel_requested: AtomicBool::new(false),
             last_level_emit: Mutex::new(Instant::now() - Duration::from_secs(1)),
+            vad_diagnostics: vad_backend::VadDiagnosticsCell::default(),
         }
     }
 }
@@ -190,7 +196,24 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             return;
         }
     };
-    let mut vad = EnergyVad::default();
+    let selected_vad = vad_backend::select_vad(&shenvis_asr::shenava::models_root());
+    if let Some(reason) = selected_vad.fallback_reason.as_ref() {
+        // Visible, not silent: the user is told endpoint quality is degraded.
+        let _ = app.emit(
+            EVENT_ERROR,
+            ErrorPayload {
+                code: "vad.fallback".into(),
+                message: reason.warning(),
+            },
+        );
+    }
+    let mut vad = selected_vad.vad;
+    let vad_identity = vad_backend::VadIdentity {
+        backend: vad.backend(),
+        model_path: selected_vad.model_path.clone(),
+        fallback_reason: selected_vad.fallback_reason.clone(),
+    };
+    let mut vad_latency = vad_backend::LatencyStats::default();
     // Respect the engine's fixed-input limit (Shenava: 2005 mel frames ~= 20 s)
     // so a long utterance is endpointed instead of silently truncated.
     let mut endpoint_config = EndpointConfig::default();
@@ -292,7 +315,10 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             let mut endpointed = false;
             while vad_pending.len() >= FRAME_SAMPLES {
                 let frame: Vec<f32> = vad_pending.drain(..FRAME_SAMPLES).collect();
-                match vad.speech_probability(&frame) {
+                let t0 = Instant::now();
+                let probability = vad.speech_probability(&frame);
+                vad_latency.record(t0.elapsed());
+                match probability {
                     Ok(p) => last_vad_prob = p,
                     Err(e) => {
                         // Do not silently swap backends mid-utterance: report and
@@ -347,13 +373,19 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             }
             let vad_prob = last_vad_prob;
 
-            // Throttled level meter (~10 Hz).
+            // Publish VAD diagnostics alongside the level meter (~10 Hz).
             {
                 let mut last = state.last_level_emit.lock().unwrap();
                 if last.elapsed() >= Duration::from_millis(100) {
                     *last = Instant::now();
                     let rms = rms_of(&resampled);
                     let _ = app.emit(EVENT_DEVICE_LEVEL, DeviceLevelPayload { rms, vad_prob });
+                    state.vad_diagnostics.publish(vad_backend::diagnostics(
+                        &vad_identity,
+                        &gate,
+                        endpoint_config.pre_roll_ms,
+                        &vad_latency,
+                    ));
                 }
             }
 
@@ -531,6 +563,11 @@ fn get_models() -> Vec<RegistryModel> {
 }
 
 #[tauri::command]
+fn get_vad_diagnostics(state: State<'_, Arc<AppState>>) -> Option<vad_backend::VadDiagnostics> {
+    state.vad_diagnostics.get()
+}
+
+#[tauri::command]
 fn get_devices() -> Vec<DeviceInfo> {
     list_devices()
 }
@@ -588,6 +625,7 @@ pub fn run() {
             clear_history,
             get_models,
             get_devices,
+            get_vad_diagnostics,
             get_settings,
             set_settings,
         ])

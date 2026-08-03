@@ -93,3 +93,33 @@ export interface DeviceLevelPayload {
   rms: number;
   vadProb: number;
 }
+
+/** Why the energy VAD is active instead of Silero (serde-tagged from Rust). */
+export type VadFallbackReason =
+  | "notCompiled"
+  | { modelMissing: { path: string } }
+  | { modelInvalid: { path: string; error: string } };
+
+/**
+ * Diagnostics for the active VAD backend. Mirrors
+ * `shenvis_desktop::vad_backend::VadDiagnostics`.
+ *
+ * Latency percentiles are `null` until frames have actually been processed —
+ * absence means "not measured yet", not zero.
+ */
+export interface VadDiagnostics {
+  backend: string;
+  modelRevision: string | null;
+  modelSha256: string | null;
+  modelPath: string | null;
+  frameSamples: number;
+  frameMs: number;
+  threshold: number;
+  negativeThreshold: number;
+  preRollMs: number;
+  inferenceP50Us: number | null;
+  inferenceP95Us: number | null;
+  framesProcessed: number;
+  fallbackReason: VadFallbackReason | null;
+  warning: string | null;
+}

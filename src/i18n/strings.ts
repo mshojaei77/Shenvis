@@ -87,6 +87,16 @@ export interface ShenvisStrings {
   eventLog: string;
   noEvents: string;
   engineState: string;
+  // VAD diagnostics (TODO 71)
+  vadBackend: string;
+  vadBackendLabel: string;
+  vadModelRevision: string;
+  vadFrameSamples: string;
+  vadThreshold: string;
+  vadPreRoll: string;
+  vadInferenceLatency: string;
+  vadFramesProcessed: string;
+  vadNotMeasured: string;
   // Feedback
   inserted: string;
   undoDone: string;
@@ -178,6 +188,15 @@ export const fa: ShenvisStrings = {
   eventLog: "گزارش رویدادها",
   noEvents: "رویدادی ثبت نشده است.",
   engineState: "وضعیت موتور",
+  vadBackend: "تشخیص گفتار (VAD)",
+  vadBackendLabel: "موتور",
+  vadModelRevision: "نسخه مدل",
+  vadFrameSamples: "طول فریم",
+  vadThreshold: "آستانه مثبت / منفی",
+  vadPreRoll: "پیش‌ضبط",
+  vadInferenceLatency: "تأخیر استنتاج",
+  vadFramesProcessed: "فریم‌های پردازش‌شده",
+  vadNotMeasured: "هنوز اندازه‌گیری نشده است.",
   inserted: "متن درج شد",
   undoDone: "آخرین دیکته واگردانی شد",
   undoEmpty: "چیزی برای واگردانی وجود ندارد",
@@ -267,6 +286,15 @@ export const en: ShenvisStrings = {
   eventLog: "Event log",
   noEvents: "No events recorded yet.",
   engineState: "Engine state",
+  vadBackend: "Voice activity detection",
+  vadBackendLabel: "Backend",
+  vadModelRevision: "Model revision",
+  vadFrameSamples: "Frame size",
+  vadThreshold: "Threshold (positive / negative)",
+  vadPreRoll: "Pre-roll",
+  vadInferenceLatency: "Inference latency",
+  vadFramesProcessed: "Frames processed",
+  vadNotMeasured: "Not measured yet.",
   inserted: "Text inserted",
   undoDone: "Last dictation undone",
   undoEmpty: "Nothing to undo",

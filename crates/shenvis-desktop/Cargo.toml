@@ -35,4 +35,7 @@ shenvis-platform = { path = "../shenvis-platform" }
 default = ["shenava"]
 # Compile the Shenava ONNX adapter (links ONNX Runtime, CPU only).
 shenava = ["shenvis-asr/shenava"]
+# Compile the Silero VAD backend. Without it the app falls back to EnergyVad
+# and says so in Diagnostics; both link the same pinned ONNX Runtime.
+silero = ["shenvis-audio/silero"]
 
