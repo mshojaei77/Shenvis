@@ -11,7 +11,11 @@ use serde::Serialize;
 
 use super::install::{
     never_cancelled, no_progress, InstallError, InstallStatus, ModelInstaller, ProgressFn,
+    ReuseExisting,
 };
+// Only the download-enabled install path returns a report.
+#[cfg(feature = "download")]
+use super::install::InstallReport;
 use super::manifest::{all_manifests, manifest_for, ManifestError, ModelManifest};
 use super::model::models_root;
 
@@ -154,6 +158,9 @@ impl ModelService {
     }
 
     /// Install with real HTTP downloads (feature `download`).
+    ///
+    /// Reuses verified files from an existing installation, so repairing a
+    /// corrupted model only re-fetches the broken files.
     #[cfg(feature = "download")]
     pub fn install(
         &self,
@@ -161,11 +168,40 @@ impl ModelService {
         progress: ProgressFn<'_>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<PathBuf, ServiceError> {
+        self.install_with(id, progress, cancelled, ReuseExisting::Verified)
+    }
+
+    /// Install with explicit control over reuse of the existing installation.
+    ///
+    /// `shenvis model install --force` passes [`ReuseExisting::None`]: the user
+    /// asked for fresh bytes, so an already-matching file must not be reused.
+    #[cfg(feature = "download")]
+    pub fn install_with(
+        &self,
+        id: &str,
+        progress: ProgressFn<'_>,
+        cancelled: &dyn Fn() -> bool,
+        reuse: ReuseExisting,
+    ) -> Result<PathBuf, ServiceError> {
+        self.install_reporting(id, progress, cancelled, reuse)
+            .map(|(dir, _)| dir)
+    }
+
+    /// Install and return an [`InstallReport`] naming the files that were
+    /// downloaded versus reused.
+    #[cfg(feature = "download")]
+    pub fn install_reporting(
+        &self,
+        id: &str,
+        progress: ProgressFn<'_>,
+        cancelled: &dyn Fn() -> bool,
+        reuse: ReuseExisting,
+    ) -> Result<(PathBuf, InstallReport), ServiceError> {
         let manifest = manifest_for(id)?;
         let fetcher = super::install::UreqFetcher::new();
         Ok(self
             .installer
-            .install(&manifest, &fetcher, progress, cancelled)?)
+            .install_reporting(&manifest, &fetcher, progress, cancelled, reuse)?)
     }
 
     #[cfg(not(feature = "download"))]
@@ -174,6 +210,17 @@ impl ModelService {
         _id: &str,
         _progress: ProgressFn<'_>,
         _cancelled: &dyn Fn() -> bool,
+    ) -> Result<PathBuf, ServiceError> {
+        Err(ServiceError::DownloadUnavailable)
+    }
+
+    #[cfg(not(feature = "download"))]
+    pub fn install_with(
+        &self,
+        _id: &str,
+        _progress: ProgressFn<'_>,
+        _cancelled: &dyn Fn() -> bool,
+        _reuse: ReuseExisting,
     ) -> Result<PathBuf, ServiceError> {
         Err(ServiceError::DownloadUnavailable)
     }

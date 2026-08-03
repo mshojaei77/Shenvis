@@ -208,6 +208,48 @@ fn file_len(path: &Path) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
 
+/// Whether an install may reuse files from an existing installation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReuseExisting {
+    /// Seed staging with installed files whose size **and** SHA-256 match the
+    /// manifest. This is the repair path: only broken or missing files are
+    /// fetched.
+    Verified,
+    /// Ignore the existing installation entirely and re-fetch every file. This
+    /// is what `--force` means: the user asked for fresh bytes, so "everything
+    /// already matches" must not silently short-circuit the transfer.
+    None,
+}
+
+/// What an install actually did, so "only the broken file was re-downloaded" is
+/// an observable fact rather than an inference from wall-clock time.
+///
+/// Progress callbacks cannot carry this: a reused file reports 100% exactly like
+/// a freshly downloaded one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallReport {
+    /// Relative paths fetched over the network, in manifest order.
+    pub downloaded: Vec<String>,
+    /// Relative paths adopted from staging or a previous installation.
+    pub reused: Vec<String>,
+    pub downloaded_bytes: u64,
+    pub reused_bytes: u64,
+}
+
+impl InstallReport {
+    /// Human-readable one-liner for the CLI.
+    pub fn summary(&self) -> String {
+        format!(
+            "downloaded {} file(s) / {} bytes; reused {} file(s) / {} bytes",
+            self.downloaded.len(),
+            self.downloaded_bytes,
+            self.reused.len(),
+            self.reused_bytes
+        )
+    }
+}
+
 /// Installer for one models root.
 pub struct ModelInstaller {
     root: PathBuf,
@@ -424,6 +466,37 @@ impl ModelInstaller {
         Ok(())
     }
 
+    /// Copy still-valid files from an existing installation into staging, so a
+    /// repair only re-downloads what is actually broken.
+    ///
+    /// This is what makes "repair one corrupted 15 KB sidecar" cost 15 KB rather
+    /// than the full 59 MB: each candidate is accepted only if its size **and**
+    /// SHA-256 match the manifest, so a corrupted or truncated file is never
+    /// carried forward. Copy failures are ignored — the file simply gets
+    /// downloaded, which is the pre-existing behaviour.
+    fn seed_staging_from_install(&self, manifest: &ModelManifest, staging: &Path) {
+        let installed = self.install_dir(&manifest.id);
+        if !installed.is_dir() {
+            return;
+        }
+        for f in &manifest.files {
+            let src = installed.join(&f.path);
+            let dst = staging.join(&f.path);
+            if dst.is_file() || !src.is_file() {
+                continue;
+            }
+            if file_len(&src) != f.size_bytes || verify_file(&src, f).is_err() {
+                continue; // corrupted or wrong revision: must be re-fetched
+            }
+            if let Some(parent) = dst.parent() {
+                if std::fs::create_dir_all(parent).is_err() {
+                    continue;
+                }
+            }
+            let _ = std::fs::copy(&src, &dst);
+        }
+    }
+
     /// Remove an installed model and any staging leftovers.
     ///
     /// Returns true when something was removed. Callers must release the engine
@@ -441,7 +514,8 @@ impl ModelInstaller {
         Ok(removed)
     }
 
-    /// Download, verify, and atomically install one model.
+    /// Download, verify, and atomically install one model, reusing verified
+    /// files from an existing installation (the repair path).
     ///
     /// `cancelled` is polled between chunks so a UI cancel drops the transfer
     /// promptly; staging is left in place so the next attempt resumes.
@@ -452,9 +526,53 @@ impl ModelInstaller {
         progress: ProgressFn<'_>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<PathBuf, InstallError> {
+        self.install_with(
+            manifest,
+            fetcher,
+            progress,
+            cancelled,
+            ReuseExisting::Verified,
+        )
+    }
+
+    /// Install with explicit control over reuse of an existing installation.
+    ///
+    /// With [`ReuseExisting::Verified`], staging is seeded from installed files
+    /// whose size and SHA-256 both match the manifest, so repairing one
+    /// corrupted sidecar costs that file's bytes rather than the whole model.
+    /// With [`ReuseExisting::None`] every file is re-fetched.
+    pub fn install_with(
+        &self,
+        manifest: &ModelManifest,
+        fetcher: &dyn HttpFetcher,
+        progress: ProgressFn<'_>,
+        cancelled: &dyn Fn() -> bool,
+        reuse: ReuseExisting,
+    ) -> Result<PathBuf, InstallError> {
+        self.install_reporting(manifest, fetcher, progress, cancelled, reuse)
+            .map(|(dir, _)| dir)
+    }
+
+    /// Like [`ModelInstaller::install_with`], but also returns an
+    /// [`InstallReport`] describing which files were downloaded and which were
+    /// reused.
+    pub fn install_reporting(
+        &self,
+        manifest: &ModelManifest,
+        fetcher: &dyn HttpFetcher,
+        progress: ProgressFn<'_>,
+        cancelled: &dyn Fn() -> bool,
+        reuse: ReuseExisting,
+    ) -> Result<(PathBuf, InstallReport), InstallError> {
         let staging = self.staging_dir(&manifest.id);
         std::fs::create_dir_all(&staging)
             .map_err(|e| InstallError::Io(staging.display().to_string(), e.to_string()))?;
+
+        if reuse == ReuseExisting::Verified {
+            self.seed_staging_from_install(manifest, &staging);
+        }
+
+        let mut report = InstallReport::default();
 
         for f in &manifest.files {
             if cancelled() {
@@ -469,6 +587,8 @@ impl ModelInstaller {
             // A staged file that already verifies is skipped (resume across runs).
             if dest.is_file() && file_len(&dest) == f.size_bytes && verify_file(&dest, f).is_ok() {
                 progress(&f.path, f.size_bytes, f.size_bytes);
+                report.reused.push(f.path.clone());
+                report.reused_bytes += f.size_bytes;
                 continue;
             }
 
@@ -481,6 +601,8 @@ impl ModelInstaller {
                 cancelled,
             )?;
             verify_file(&dest, f)?;
+            report.downloaded.push(f.path.clone());
+            report.downloaded_bytes += f.size_bytes;
         }
 
         // Required-file check: nothing missing before we expose the directory.
@@ -510,7 +632,7 @@ impl ModelInstaller {
                 e.to_string(),
             )
         })?;
-        Ok(final_dir)
+        Ok((final_dir, report))
     }
 }
 

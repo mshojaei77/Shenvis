@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use shenvis_asr::shenava::install::{never_cancelled, InstallStatus};
+use shenvis_asr::shenava::install::{never_cancelled, InstallStatus, ReuseExisting};
 use shenvis_asr::shenava::ModelService;
 use shenvis_audio::ring::AudioRingBuffer;
 use shenvis_storage::HistoryStore;
@@ -57,7 +57,7 @@ enum Command {
     /// Transcribe a 16 kHz mono WAV file with the installed Shenava model.
     ///
     /// Prints the raw ASR transcript (no NLP normalisation), which is what the
-    /// golden tests assert on.
+    /// golden tests assert on. Pass `--nlp` to also print the normalised text.
     Transcribe {
         /// Input WAV (16 kHz, mono, 16-bit).
         wav: PathBuf,
@@ -68,6 +68,10 @@ enum Command {
         /// ONNX Runtime intra-op threads.
         #[arg(long, default_value_t = 4)]
         threads: usize,
+        /// Also run the Persian NLP pipeline and print the normalised text
+        /// (ZWNJ policy, digits, fillers, repeated words, punctuation).
+        #[arg(long)]
+        nlp: bool,
     },
 }
 
@@ -102,7 +106,8 @@ fn main() {
             wav,
             model_dir,
             threads,
-        } => cmd_transcribe(wav, model_dir, threads),
+            nlp,
+        } => cmd_transcribe(wav, model_dir, threads, nlp),
     };
     if let Err(e) = result {
         eprintln!("error: {e}");
@@ -243,10 +248,26 @@ fn cmd_model(action: ModelAction) -> Result<(), String> {
                     }
                 }
             };
-            let dir = svc
-                .install(&id, &mut progress, &never_cancelled())
+            // `--force` means fresh bytes: do not reuse the existing install.
+            // Without it, verified files are reused so a repair only re-fetches
+            // what is actually broken.
+            let reuse = if force {
+                ReuseExisting::None
+            } else {
+                ReuseExisting::Verified
+            };
+            let (dir, report) = svc
+                .install_reporting(&id, &mut progress, &never_cancelled(), reuse)
                 .map_err(|e| e.to_string())?;
             println!("installed {id} at {}", dir.display());
+            // Make "only the broken file was re-fetched" checkable, not inferred.
+            println!("{}", report.summary());
+            if !report.reused.is_empty() {
+                println!("reused: {}", report.reused.join(", "));
+            }
+            if !report.downloaded.is_empty() {
+                println!("downloaded: {}", report.downloaded.join(", "));
+            }
             Ok(())
         }
         ModelAction::Verify { id } => {
@@ -304,7 +325,12 @@ fn default_db_path() -> PathBuf {
 }
 
 #[cfg(feature = "shenava")]
-fn cmd_transcribe(wav: PathBuf, model_dir: Option<PathBuf>, threads: usize) -> Result<(), String> {
+fn cmd_transcribe(
+    wav: PathBuf,
+    model_dir: Option<PathBuf>,
+    threads: usize,
+    nlp: bool,
+) -> Result<(), String> {
     use shenvis_asr::shenava::{fbank, ModelLayout, ShenavaAdapter};
 
     let layout = match model_dir {
@@ -345,11 +371,20 @@ fn cmd_transcribe(wav: PathBuf, model_dir: Option<PathBuf>, threads: usize) -> R
         elapsed.as_secs_f64() / duration.max(f64::MIN_POSITIVE)
     );
     println!("{text}");
+
+    if nlp {
+        // The raw transcript is immutable; the NLP layer is derived from it.
+        use shenvis_nlp::pipeline::TextPipeline;
+        use shenvis_nlp::raw::RawTranscript;
+        let raw = RawTranscript::new(0, text.as_str(), 0);
+        let processed = TextPipeline::default().process(&raw);
+        println!("{}", processed.normalized_text);
+    }
     Ok(())
 }
 
 #[cfg(not(feature = "shenava"))]
-fn cmd_transcribe(_: PathBuf, _: Option<PathBuf>, _: usize) -> Result<(), String> {
+fn cmd_transcribe(_: PathBuf, _: Option<PathBuf>, _: usize, _: bool) -> Result<(), String> {
     Err("this build has no ASR engine compiled in (build with --features shenava)".into())
 }
 

@@ -40,7 +40,7 @@ pub mod worker;
 
 pub use ctc::{greedy_argmax, Vocabulary};
 pub use fbank::{Fbank, Features, MelFilters, FIXED_FRAMES, MAX_INPUT_MS, MAX_SAMPLES, N_MELS};
-pub use install::{InstallError, InstallStatus, ModelInstaller};
+pub use install::{InstallError, InstallReport, InstallStatus, ModelInstaller, ReuseExisting};
 pub use manifest::{all_manifests, manifest_for, ModelFile, ModelManifest};
 pub use model::{models_root, ModelLayout, PREFERRED_MODEL_IDS};
 pub use partial::{PartialDecision, PartialPolicy, PartialState};

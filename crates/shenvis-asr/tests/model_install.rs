@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use sha2::{Digest, Sha256};
 use shenvis_asr::shenava::install::{
     never_cancelled, no_progress, sha256_file, HttpBody, HttpFetcher, InstallError, InstallStatus,
-    ModelInstaller, RECEIPT_FILE, STAGING_SUFFIX,
+    ModelInstaller, ReuseExisting, RECEIPT_FILE, STAGING_SUFFIX,
 };
 use shenvis_asr::shenava::manifest::{ModelFile, ModelManifest};
 
@@ -239,6 +239,18 @@ fn install(
     inst.install(manifest, server, &mut p, &never_cancelled())
 }
 
+/// Install with explicit reuse policy: `ReuseExisting::None` is what
+/// `--force` passes, and is required by tests that must observe real transfers.
+fn install_reuse(
+    inst: &ModelInstaller,
+    manifest: &ModelManifest,
+    server: &FakeServer,
+    reuse: ReuseExisting,
+) -> Result<PathBuf, InstallError> {
+    let mut p = no_progress();
+    inst.install_with(manifest, server, &mut p, &never_cancelled(), reuse)
+}
+
 // ---------------------------------------------------------------------------
 // Scenarios
 // ---------------------------------------------------------------------------
@@ -432,12 +444,13 @@ fn existing_valid_installation_is_reported_installed_and_reinstall_is_idempotent
     install(&inst, &manifest, &server).expect("first install");
     let before = server.requests().len();
 
-    // Re-installing verifies and republishes without corrupting anything.
-    install(&inst, &manifest, &server).expect("second install");
+    // Re-installing with `--force` semantics re-downloads everything and
+    // republishes without corrupting anything.
+    install_reuse(&inst, &manifest, &server, ReuseExisting::None).expect("second install");
     assert!(inst.status(&manifest, true).is_installed());
     assert!(
         server.requests().len() > before,
-        "sanity: second install did make requests"
+        "forced reinstall must actually re-download"
     );
     for (name, body) in &files {
         assert_eq!(
@@ -445,6 +458,17 @@ fn existing_valid_installation_is_reported_installed_and_reinstall_is_idempotent
             sha256_bytes(body)
         );
     }
+
+    // The default (reuse-verified) path is a no-op transfer: everything already
+    // matches the manifest, so nothing is fetched.
+    let before = server.requests().len();
+    install(&inst, &manifest, &server).expect("reuse install");
+    assert_eq!(
+        server.requests().len(),
+        before,
+        "a fully valid install should need no downloads"
+    );
+    assert!(inst.status(&manifest, true).is_installed());
 }
 
 #[test]
@@ -484,6 +508,90 @@ fn existing_corrupted_installation_is_detected_not_trusted() {
         InstallStatus::Corrupted { reason } => assert!(reason.contains("bytes"), "{reason}"),
         other => panic!("expected corrupted, got {other:?}"),
     }
+}
+
+/// Repairing a corrupted file must re-download **only** that file: staging is
+/// seeded from the still-valid installed files, verified by hash before reuse.
+#[test]
+fn repair_redownloads_only_the_corrupted_file() {
+    let tmp = TempDir::new("repair");
+    let files = payloads();
+    let manifest = manifest_from(&files);
+    let server = FakeServer::new(files.clone(), Misbehaviour::None);
+    let inst = installer(tmp.path());
+
+    let dir = install(&inst, &manifest, &server).expect("first install");
+
+    // Corrupt one small sidecar, keeping its length identical.
+    let victim = "tokens.json";
+    let path = dir.join(victim);
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[3] ^= 0xff;
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(matches!(
+        inst.status(&manifest, true),
+        InstallStatus::Corrupted { .. }
+    ));
+
+    // Repair.
+    let before = server.requests().len();
+    install(&inst, &manifest, &server).expect("repair install");
+    let fetched: Vec<String> = server
+        .requests()
+        .into_iter()
+        .skip(before)
+        .map(|(url, _)| url)
+        .collect();
+
+    assert_eq!(
+        fetched.len(),
+        1,
+        "repair should fetch exactly one file, fetched {fetched:?}"
+    );
+    assert!(
+        fetched[0].ends_with(victim),
+        "repair fetched {:?}, expected {victim}",
+        fetched[0]
+    );
+    assert!(inst.status(&manifest, true).is_installed());
+    inst.verify(&manifest).expect("verify after repair");
+}
+
+/// A *truncated* installed file must not be carried forward by the seeding step.
+#[test]
+fn repair_does_not_reuse_a_truncated_installed_file() {
+    let tmp = TempDir::new("repair-trunc");
+    let files = payloads();
+    let manifest = manifest_from(&files);
+    let server = FakeServer::new(files.clone(), Misbehaviour::None);
+    let inst = installer(tmp.path());
+
+    let dir = install(&inst, &manifest, &server).expect("first install");
+    let victim = "model_embedded.onnx";
+    let path = dir.join(victim);
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::write(&path, &bytes[..64]).unwrap();
+
+    let before = server.requests().len();
+    install(&inst, &manifest, &server).expect("repair install");
+    let fetched: Vec<String> = server
+        .requests()
+        .into_iter()
+        .skip(before)
+        .map(|(url, _)| url)
+        .collect();
+    assert_eq!(fetched.len(), 1, "fetched {fetched:?}");
+    assert!(fetched[0].ends_with(victim));
+    let expected = files
+        .iter()
+        .find(|(n, _)| n == victim)
+        .map(|(_, b)| b)
+        .expect("victim is in the payload set");
+    assert_eq!(
+        sha256_file(&path).unwrap(),
+        sha256_bytes(expected),
+        "truncated file must be replaced with the correct bytes"
+    );
 }
 
 #[test]
@@ -538,9 +646,11 @@ fn atomic_rollback_leaves_the_previous_installation_untouched() {
 
     // A second install that fails verification must not damage what is there.
     let bad = FakeServer::new(files.clone(), Misbehaviour::WrongBytes);
-    // Clear staging so the failing attempt re-downloads.
+    // Clear staging and disable reuse so the failing attempt really re-downloads
+    // (with reuse on, the valid installed bytes would be adopted and nothing
+    // would be fetched).
     let _ = std::fs::remove_dir_all(inst.staging_dir(&manifest.id));
-    let err = install(&inst, &manifest, &bad).unwrap_err();
+    let err = install_reuse(&inst, &manifest, &bad, ReuseExisting::None).unwrap_err();
     assert!(matches!(err, InstallError::HashMismatch { .. }), "{err}");
 
     assert!(dir.is_dir(), "previous install was removed on failure");
