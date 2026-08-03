@@ -27,7 +27,7 @@ use shenvis_audio::capture::{list_devices, DeviceInfo};
 use shenvis_audio::endpoint::{EndpointConfig, EndpointStateMachine};
 use shenvis_audio::resample::Resampler16k;
 use shenvis_audio::ring::AudioRingBuffer;
-use shenvis_audio::vad::{EnergyVad, Vad};
+use shenvis_audio::vad::{EnergyVad, SpeechGate, Vad, FRAME_MS, FRAME_SAMPLES};
 use shenvis_core::events::{
     DeviceLevelPayload, DictationMode, DictationState, ErrorPayload, FinalPayload,
     HistoryChangedPayload, PartialPayload, StateChangedPayload, EVENT_DEVICE_LEVEL, EVENT_ERROR,
@@ -218,6 +218,11 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     let mut pending: Vec<f32> = Vec::with_capacity(chunk_size * 2);
     let mut buf = vec![0.0f32; 4096];
     let mut last_partial: Option<String> = None;
+    // The VAD consumes fixed 512-sample (32 ms) frames at 16 kHz, so resampled
+    // audio is accumulated here rather than fed in resampler-sized blocks.
+    let mut vad_pending: Vec<f32> = Vec::with_capacity(FRAME_SAMPLES * 2);
+    let mut gate = SpeechGate::default();
+    let mut last_vad_prob = 0.0f32;
 
     // Consume from the ring; resample; VAD; endpoint; feed engine.
     'listen: loop {
@@ -255,7 +260,36 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
                     break 'listen;
                 }
             };
-            let vad_prob = vad.process(&resampled);
+            // VAD runs on fixed 512-sample frames; the endpoint advances by one
+            // frame duration (32 ms) per frame, never by the resampler's block
+            // size. Feeding the wrong block_ms silently mistunes every
+            // endpoint threshold.
+            vad_pending.extend_from_slice(&resampled);
+            let mut endpointed = false;
+            while vad_pending.len() >= FRAME_SAMPLES {
+                let frame: Vec<f32> = vad_pending.drain(..FRAME_SAMPLES).collect();
+                match vad.speech_probability(&frame) {
+                    Ok(p) => last_vad_prob = p,
+                    Err(e) => {
+                        // Do not silently swap backends mid-utterance: report and
+                        // stop, so the user sees why dictation ended.
+                        let _ = app.emit(
+                            EVENT_ERROR,
+                            ErrorPayload {
+                                code: "vad.inference".into(),
+                                message: e.to_string(),
+                            },
+                        );
+                        state.cancel_requested.store(true, Ordering::SeqCst);
+                        break 'listen;
+                    }
+                }
+                if endpoint.feed(gate.update(last_vad_prob), FRAME_MS) {
+                    endpointed = true;
+                    break;
+                }
+            }
+            let vad_prob = last_vad_prob;
             let _ = engine.push_audio(&resampled);
 
             // Throttled level meter (~10 Hz).
@@ -275,7 +309,7 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
                 }
             }
 
-            if endpoint.feed(vad_prob > 0.5, 20) {
+            if endpointed {
                 break 'listen;
             }
         }

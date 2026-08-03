@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Shenvis audio: CPAL capture, lock-free ring buffer, downmix, resample, VAD, endpoint state machine"
+description = "Shenvis audio: CPAL capture, lock-free ring buffer, downmix, resample, pre-roll, VAD (energy + Silero), endpoint state machine"
 
 [dependencies]
 cpal.workspace = true
@@ -13,5 +13,21 @@ rubato.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
+[features]
+default = []
+# Links ONNX Runtime (statically, CPU only) for the Silero VAD backend.
+# Everything else in this crate — including the pre-roll ring, the endpoint
+# state machine and EnergyVad — compiles and is tested without it.
+silero = ["dep:ort"]
+
+# Same exact pin as shenvis-asr: ort 2.0.0-rc.10 wraps ONNX Runtime 1.22 with
+# statically linked CPU binaries. One ONNX Runtime version in the process.
+[dependencies.ort]
+version = "=2.0.0-rc.10"
+optional = true
+default-features = false
+features = ["std", "download-binaries"]
+
 [dev-dependencies]
 hound.workspace = true
+serde_json.workspace = true

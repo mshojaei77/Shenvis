@@ -4120,9 +4120,11 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "hound",
+ "ort",
  "ringbuf",
  "rubato",
  "serde",
+ "serde_json",
  "thiserror 2.0.19",
 ]
 
