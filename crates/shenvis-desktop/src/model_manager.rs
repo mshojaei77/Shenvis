@@ -1,4 +1,4 @@
-//! Model management for the desktop shell (TODO 67).
+//! Model management for the desktop shell (TODO 239, F-MODEL-239).
 //!
 //! The Models screen could previously only *list* the catalogue; installing a
 //! model meant dropping to `shenvis model install` on the command line, which is

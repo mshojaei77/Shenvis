@@ -1,4 +1,4 @@
-//! Voice snippet/expansion table (TODO 21: "say email -> full address").
+//! Voice snippet/expansion table (TODO 162, F-NLP-162: "say email -> full address").
 
 use std::collections::HashMap;
 

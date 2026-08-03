@@ -91,7 +91,7 @@ pub struct AppSettings {
     pub filler_removal: bool,
     pub repeated_word_cleanup: bool,
     pub auto_punctuation: bool,
-    /// Voice snippet expansions: "email" -> "name@example.com" (TODO 21).
+    /// Voice snippet expansions: "email" -> "name@example.com" (TODO 162).
     pub snippets: HashMap<String, String>,
     pub push_to_talk_hotkey: String,
     pub toggle_hotkey: String,

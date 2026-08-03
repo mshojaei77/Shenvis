@@ -59,7 +59,7 @@ export function getModels(): Promise<ModelInfo[]> {
   return guarded<ModelInfo[]>(() => invoke<ModelInfo[]>("get_models"), []);
 }
 
-/* ---------- Model management (TODO 67) ---------- */
+/* ---------- Model management (TODO 239) ---------- */
 
 /**
  * Catalogue with real on-disk status. `deep` re-hashes every file, so the screen
@@ -100,7 +100,7 @@ export function activateModel(id: string): Promise<void> {
   return guarded<void>(() => invoke<void>("activate_model", { id }), undefined);
 }
 
-/* ---------- Microphone test (TODO 55) ---------- */
+/* ---------- Microphone test (TODO 66) ---------- */
 
 /**
  * Start the countdown-then-record sequence. Resolves once the worker thread is

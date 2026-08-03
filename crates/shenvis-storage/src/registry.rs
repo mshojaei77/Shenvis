@@ -1,5 +1,5 @@
 //! Model registry: forwards to the shenvis-asr known-models table so the UI and
-//! CLI can list installable models (TODO 67 Model manager).
+//! CLI can list installable models (TODO 239 model download manager).
 
 use serde::Serialize;
 
@@ -19,7 +19,7 @@ pub struct RegistryModel {
 }
 
 /// Snapshot of the known model catalogue. Installation itself (download,
-/// checksum, licence acceptance) is TODO 67+; this slice lists metadata.
+/// checksum, licence acceptance) is TODO 239–242; this slice lists metadata.
 pub fn catalogue() -> Vec<RegistryModel> {
     shenvis_asr::known_models()
         .into_iter()

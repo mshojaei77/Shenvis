@@ -105,7 +105,7 @@ export interface ModelProgress {
   done: ModelOutcome | null;
 }
 
-/** Payload of `mic-test-countdown`. */
+/** Payload of `mic-test-countdown` (TODO 66). */
 export interface MicTestCountdown {
   /** Seconds remaining; 0 means recording started. */
   remaining: number;

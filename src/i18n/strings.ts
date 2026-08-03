@@ -80,7 +80,7 @@ export interface ShenvisStrings {
   searchSettings: string;
   noSettingsMatch: string;
   resetDefaults: string;
-  // Model manager (TODO 67)
+  // Model manager (TODO 239)
   installedModels: string;
   availableModels: string;
   noModelsInstalledHint: string;
@@ -111,7 +111,7 @@ export interface ShenvisStrings {
   searchAliasHotkeys: string;
   searchAliasSnippets: string;
   searchSeeModels: string;
-  // Microphone test (TODO 55)
+  // Microphone test (TODO 66)
   micTestTitle: string;
   micTestHint: string;
   micTestOpen: string;

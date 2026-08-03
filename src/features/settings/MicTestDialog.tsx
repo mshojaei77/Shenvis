@@ -20,7 +20,7 @@ interface MicTestDialogProps {
 type Phase = "idle" | "countdown" | "recording" | "done" | "error";
 
 /**
- * Five-second microphone test (TODO 55).
+ * Five-second microphone test (TODO 66).
  *
  * The recording is a temporary file owned by the Rust side. This component must
  * call `closeMicTest` on unmount — that is what deletes the temp WAV when the

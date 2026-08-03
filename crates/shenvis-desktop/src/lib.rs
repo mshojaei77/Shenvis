@@ -70,9 +70,9 @@ pub struct AppState {
     last_level_emit: Mutex<Instant>,
     /// Latest VAD diagnostics, published by the dictation worker (TODO 71).
     pub vad_diagnostics: vad_backend::VadDiagnosticsCell,
-    /// Guards the single in-flight model download (TODO 67).
+    /// Guards the single in-flight model download (TODO 239).
     pub install_guard: model_manager::InstallGuard,
-    /// Owns the current five-second microphone-test recording (TODO 55).
+    /// Owns the current five-second microphone-test recording (TODO 66).
     pub mic_test: mic_test::MicTestState,
     /// Id of the model the active engine was built from, for the Models screen.
     pub active_model: Mutex<Option<String>>,
@@ -625,7 +625,7 @@ fn get_models() -> Vec<RegistryModel> {
 }
 
 // ---------------------------------------------------------------------------
-// Model management (TODO 67): list with real status, install with progress,
+// Model management (TODO 239, F-MODEL-239): list with real status, install with progress,
 // cancel, remove, verify, activate.
 // ---------------------------------------------------------------------------
 
@@ -856,7 +856,7 @@ fn get_devices() -> Vec<DeviceInfo> {
 }
 
 // ---------------------------------------------------------------------------
-// Five-second microphone test (TODO 55).
+// Five-second microphone test (TODO 66, F-AUD-066).
 //
 // Deliberately outside the dictation path: no engine, no NLP, no clipboard, no
 // history. The recording lives in a temp file owned by `MicTestState`, so it is

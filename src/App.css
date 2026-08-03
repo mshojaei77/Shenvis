@@ -3,7 +3,7 @@
    Theme is driven by [data-theme="dark"|"light"] on <html>.
    ========================================================================== */
 
-/* Vazirmatn (TODO 17) — bundled locally, not from a CDN.
+/* Vazirmatn (F-UI-044 Persian-first UI) — bundled locally, not from a CDN.
    The app must work fully offline (ADR-0001) and the CSP is `default-src 'self'`,
    so a Google Fonts link would be blocked at runtime and would break the
    no-network guarantee. One variable font file covers every weight we use. */
@@ -18,7 +18,7 @@
 :root {
   --radius: 12px;
   /* One height for every inline control, so a column of mixed selects, inputs
-     and segmented buttons does not ripple (TODO 21/24). */
+     and segmented buttons does not ripple. */
   --control-h: 44px;
   --font: "Vazirmatn", "Tahoma", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
@@ -28,7 +28,7 @@
   --bg: #0f1115;
   --bg-elevated: #171a21;
   --bg-hover: #1e222b;
-  /* TODO 20: brighter body text. Measured in-page against --bg: #f1f2f5 gives
+  /* Contrast: brighter body text. Measured in-page against --bg: #f1f2f5 gives
      16.88:1 (was #e6e9ef at ~15:1), well past WCAG AAA's 7:1. */
   --text: #f1f2f5;
   /* Secondary text was #9aa3b2; #a9b2c1 measures 8.15:1 on the card background,
@@ -73,7 +73,7 @@ body,
 body {
   margin: 0;
   font-family: var(--font);
-  /* TODO 20: 16px base (was 15px) with 1.6 leading — Persian needs the extra
+  /* Type scale: 16px base (was 15px) with 1.6 leading — Persian needs the extra
      line box for descenders and ZWNJ-joined forms. */
   font-size: 16px;
   line-height: 1.6;
@@ -100,7 +100,7 @@ button:disabled {
   opacity: 0.45;
 }
 
-/* TODO 21: one visible focus treatment for every interactive element.
+/* Keyboard focus (F-UX-199): one visible treatment for every interactive element.
    `:focus-visible` rather than `:focus` so a mouse click does not leave a ring,
    but keyboard Tab always does. */
 :focus-visible {
@@ -180,7 +180,7 @@ button:disabled {
 .content {
   flex: 1;
   overflow-y: auto;
-  /* TODO 19: generous side padding so content never hugs the window edge. */
+  /* Layout: generous side padding so content never hugs the window edge. */
   padding: 28px 32px 72px;
   /* Reserve the scrollbar track on both sides so centred cards stay optically
      centred, and so the layout does not shift horizontally when a screen becomes
@@ -204,12 +204,12 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  /* TODO 19: roomier interior (was 18px 20px). */
+  /* Layout: roomier interior (was 18px 20px). */
   padding: 24px 32px;
 }
 
 .card-title {
-  /* TODO 20: section titles sit clearly above their rows. */
+  /* Type scale: section titles sit clearly above their rows. */
   margin: 0 0 16px;
   font-size: 17px;
   font-weight: 700;
@@ -621,7 +621,7 @@ button:disabled {
 
 .settings-card {
   margin-bottom: 20px;
-  /* TODO 19: constrain the reading measure and centre it, so the panel does not
+  /* Layout: constrain the reading measure and centre it, so the panel does not
      stretch to a 1400px-wide line on a maximised window. */
   max-width: 42rem;
   margin-inline: auto;
@@ -632,7 +632,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  /* TODO 19: taller rows; 10px made adjacent controls feel stacked. A min-height
+  /* Layout: taller rows; 10px made adjacent controls feel stacked. A min-height
      keeps the rhythm even between rows holding a 48px select and rows holding a
      24px switch — otherwise the toggle block reads as visibly tighter. */
   padding: 14px 0;
@@ -644,14 +644,14 @@ button:disabled {
   border-bottom: none;
 }
 
-/* TODO 22: search box in the settings header. */
+/* Settings search (TODO 45, F-UI-045): search box in the settings header. */
 .settings-search {
   min-width: 220px;
   max-width: 320px;
   flex: 0 1 auto;
 }
 
-/* TODO 22: version footer, centred under the action row. */
+/* Version footer, centred under the action row. */
 .settings-footer {
   max-width: 42rem;
   margin: 20px auto 0;
@@ -693,7 +693,7 @@ button:disabled {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 10px;
-  /* TODO 19/21: bigger hit target and a visible hover. Extra inline-end room so
+  /* Layout + focus: bigger hit target and a visible hover. Extra inline-end room so
      the longest Persian option (e.g. حفظ نیم‌فاصله) is not flush against the
      native dropdown arrow. */
   padding: 9px 14px;
@@ -736,7 +736,7 @@ button:disabled {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-/* TODO 24: a real segmented control — an inset track with the active thumb
+/* A real segmented control — an inset track with the active thumb
    sitting inside it, and equal-width segments so the group is symmetric. */
 .segment {
   display: inline-flex;
@@ -788,7 +788,7 @@ button:disabled {
   margin: 0;
 }
 
-/* TODO 21: hover feedback on the switch itself, not just the row. */
+/* Hover feedback on the switch itself, not just the row. */
 .switch:hover {
   border-color: var(--accent);
 }
@@ -812,7 +812,7 @@ button:disabled {
 
 .switch:checked::after {
   background: #06251f;
-  /* TODO 18: `margin-inline-start` is direction-aware on its own, so the knob
+  /* RTL (F-UI-044): `margin-inline-start` is direction-aware on its own, so the knob
      slides toward the end of the track in both LTR and RTL with no `[dir]`
      selector. The previous `transform: translateX()` pair was gated on
      `[dir="rtl"] ...`, which matches *any* descendant of the RTL root — an LTR
@@ -916,7 +916,7 @@ button:disabled {
   background: var(--danger-soft);
 }
 
-/* ---------- Modal dialog (mic test, TODO 55) ---------- */
+/* ---------- Modal dialog (mic test, TODO 66) ---------- */
 
 .modal-backdrop {
   position: fixed;
@@ -965,7 +965,7 @@ button:disabled {
   font-weight: 700;
 }
 
-/* ---------- Models screen (TODO 67) ---------- */
+/* ---------- Models screen (TODO 239) ---------- */
 
 .models-screen {
   max-width: 42rem;

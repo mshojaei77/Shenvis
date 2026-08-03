@@ -3,7 +3,7 @@
 //! Stage order (architecture: immutable raw -> normalise -> punctuation):
 //!   1. RawTranscript is immutable once created (TODO 126).
 //!   2. normalise: yeh/kaf, whitespace, digits, ZWNJ policy (127–132).
-//!   3. snippets: voice-expansion table (TODO 21).
+//!   3. snippets: voice-expansion table (TODO 162).
 //!   4. fillers: filler-word and repeated-word cleanup (143–144).
 //!   5. punctuation: commands + auto terminal punctuation (139–141).
 //!
