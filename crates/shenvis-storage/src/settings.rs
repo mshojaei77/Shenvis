@@ -1,4 +1,4 @@
-//! Persisted application settings (TODO 45), SQLite-backed.
+//! Persisted application settings (F-UI-045), SQLite-backed.
 //!
 //! One versioned document in the **same database** the CLI and desktop already
 //! share, so both read identical settings and get transactional writes and

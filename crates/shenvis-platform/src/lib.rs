@@ -1,4 +1,4 @@
-//! Shenvis platform crate (TODO 171–178): text insertion into the focused app
+//! Shenvis platform crate (F-INS-171–178): text insertion into the focused app
 //! and hotkey intent mapping.
 //!
 //! Insertion strategy (ADR-0005): clipboard-first Unicode paste with native

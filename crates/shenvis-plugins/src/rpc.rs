@@ -1,4 +1,4 @@
-//! JSON-RPC 2.0 wire types for plugin transport (TODO 260+).
+//! JSON-RPC 2.0 wire types for plugin transport (F-PRIV-260+).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

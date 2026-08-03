@@ -1,4 +1,4 @@
-//! Endpoint state machine (TODO 73): Silence -> PreRoll -> Speech -> PostRoll
+//! Endpoint state machine (F-VAD-073): Silence -> PreRoll -> Speech -> PostRoll
 //! -> Endpoint, with min-speech, min-silence and max-utterance tuning knobs
 //! (TODOs 74–76). Pure state machine, fully unit-tested.
 

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Shenvis CLI: voice-typing status/record/models/history/doctor (TODO 256)"
+description = "Shenvis CLI: voice-typing status/record/models/history/doctor (F-CLI-256)"
 
 [[bin]]
 name = "shenvis"

@@ -1,4 +1,4 @@
-//! Shenvis CLI (TODO 256): `shenvis` with status/record/models/
+//! Shenvis CLI (F-CLI-256): `shenvis` with status/record/models/
 //! history/doctor subcommands — everything the desktop app does, scriptable.
 
 use std::path::PathBuf;

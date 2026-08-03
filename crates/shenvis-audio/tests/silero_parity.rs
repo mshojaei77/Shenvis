@@ -1,4 +1,4 @@
-//! Silero VAD probability golden parity (TODO 71).
+//! Silero VAD probability golden parity (F-VAD-071).
 //!
 //! Requires `--features silero` **and** the pinned model. Point
 //! `SHENVIS_SILERO_MODEL` at `silero_vad_16k_op15.onnx`; without it the tests

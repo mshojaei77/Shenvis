@@ -68,7 +68,7 @@ pub struct AppState {
     pub cancel_requested: AtomicBool,
     /// Throttle device-level events to ~10 Hz.
     last_level_emit: Mutex<Instant>,
-    /// Latest VAD diagnostics, published by the dictation worker (TODO 71).
+    /// Latest VAD diagnostics, published by the dictation worker (F-VAD-071).
     pub vad_diagnostics: vad_backend::VadDiagnosticsCell,
     /// Guards the single in-flight model download (TODO 239).
     pub install_guard: model_manager::InstallGuard,
@@ -1395,7 +1395,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                // TODO 29 keep-alive: hide instead of exiting.
+                // F-DESKTOP-029 keep-alive: hide instead of exiting.
                 api.prevent_close();
                 let _ = window.hide();
             }
@@ -1474,7 +1474,7 @@ fn register_shortcuts(app: &tauri::App, settings: &AppSettings) {
         eprintln!("[shenvis] Cancel shortcut Ctrl+Shift+Backspace unavailable: {e}");
     }
 
-    // Undo last dictation (TODO 36).
+    // Undo last dictation (F-DESKTOP-036).
     let result = app
         .global_shortcut()
         .on_shortcut(undo, |app, _shortcut, event| {

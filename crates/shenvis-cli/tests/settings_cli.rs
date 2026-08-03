@@ -1,4 +1,4 @@
-//! `shenvis settings` acceptance tests (TODO 45).
+//! `shenvis settings` acceptance tests (F-UI-045).
 //!
 //! These drive the **real binary** against a throwaway database, so they cover
 //! what the desktop cannot test headlessly: that a value written by one process

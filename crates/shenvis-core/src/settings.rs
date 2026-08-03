@@ -1,5 +1,5 @@
-//! User settings (TODO 45 searchable settings, TODO 44 Persian-first locale,
-//! TODO 131 ZWNJ policy, TODO 143 filler removal, TODO 59 themes).
+//! User settings (F-UI-045 searchable settings, TODO 44 Persian-first locale,
+//! TODO 131 ZWNJ policy, F-NLP-143 filler removal, TODO 59 themes).
 //!
 //! This is the **persisted** document. Nothing transient belongs here: no
 //! `Listening` flag, no current RMS, no partial text, no active session id, no
@@ -91,7 +91,7 @@ pub struct AppSettings {
     pub filler_removal: bool,
     pub repeated_word_cleanup: bool,
     pub auto_punctuation: bool,
-    /// Voice snippet expansions: "email" -> "name@example.com" (TODO 162).
+    /// Voice snippet expansions: "email" -> "name@example.com" (F-NLP-162).
     pub snippets: HashMap<String, String>,
     pub push_to_talk_hotkey: String,
     pub toggle_hotkey: String,

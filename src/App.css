@@ -644,7 +644,7 @@ button:disabled {
   border-bottom: none;
 }
 
-/* Settings search (TODO 45, F-UI-045): search box in the settings header. */
+/* Settings search (F-UI-045): search box in the settings header. */
 .settings-search {
   min-width: 220px;
   max-width: 320px;

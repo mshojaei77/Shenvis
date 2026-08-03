@@ -1,4 +1,4 @@
-//! SQLite-backed dictation history (TODO 165+).
+//! SQLite-backed dictation history (F-NLP-165+).
 //!
 //! `raw_text` is stored once and never updated — TODO 126 acceptance:
 //! "inspect history JSON and verify `raw_text` never changes after creation".

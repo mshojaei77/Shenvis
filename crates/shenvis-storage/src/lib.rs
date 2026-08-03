@@ -1,5 +1,5 @@
-//! Shenvis storage crate: SQLite history (TODO 165+), persisted settings
-//! (TODO 45) and the model registry.
+//! Shenvis storage crate: SQLite history (F-NLP-165+), persisted settings
+//! (F-UI-045) and the model registry.
 //!
 //! One database file serves the CLI and the desktop, so both read identical
 //! settings and share transactional writes and migrations.

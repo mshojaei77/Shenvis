@@ -1,5 +1,5 @@
-//! Punctuation: spoken punctuation commands (TODO 140), smart question mark
-//! (TODO 141), and auto terminal punctuation (TODO 139).
+//! Punctuation: spoken punctuation commands (F-NLP-140), smart question mark
+//! (TODO 141), and auto terminal punctuation (F-NLP-139).
 
 /// Spoken punctuation commands, bilingual (Persian-first).
 const PUNCTUATION_COMMANDS: &[(&str, &str)] = &[
@@ -53,7 +53,7 @@ const QUESTION_CUES: &[&str] = &[
     "مگر",
 ];
 
-/// Expand spoken punctuation commands into their symbols (TODO 140).
+/// Expand spoken punctuation commands into their symbols (F-NLP-140).
 pub fn expand_punctuation_commands(input: &str) -> String {
     let mut out = input.to_string();
     for (word, symbol) in PUNCTUATION_COMMANDS {
@@ -119,7 +119,7 @@ fn contains_word(text: &str, word: &str) -> bool {
     false
 }
 
-/// Ensure the text ends with terminal punctuation (TODO 139).
+/// Ensure the text ends with terminal punctuation (F-NLP-139).
 pub fn ensure_terminal_punctuation(input: &str, enabled: bool) -> String {
     if !enabled {
         return input.to_string();

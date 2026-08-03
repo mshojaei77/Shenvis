@@ -20,25 +20,9 @@ Build a Persian-First Local Voice-Typing Desktop App
 - **Sync:** local-only default; user-owned folder sync or optional self-hosted encrypted plugin. No vendor cloud dependency.
 
 ---
-## TODO 1 — Write the one-page product contract
-* First go to [https://choosealicense.com/licenses/gpl-3.0/](https://choosealicense.com/licenses/gpl-3.0/) and learn the practical meaning of copyleft desktop-app licensing, then create `docs/PRODUCT_CONTRACT.md` stating: local/offline by default, no telemetry, Persian-first, source available under GPL-3.0-or-later, core dictation unlimited, and no account required.
-* Expected visible result: open the file and confirm all six principles appear; run `rg "offline|telemetry|Persian|GPL|unlimited|account" docs/PRODUCT_CONTRACT.md`.
-
-## TODO 2 — Resolve the cloud-sync contradiction
-* First go to [https://www.eff.org/issues/privacy](https://www.eff.org/issues/privacy) and learn data-minimisation and privacy-by-design principles, then replace mandatory cloud sync with three explicit modes: local-only default, user-chosen folder sync, and optional self-hosted end-to-end encrypted sync plugin; document that no vendor cloud is contacted.
-* Expected visible result: run `rg "local-only|folder sync|self-hosted" docs/PRODUCT_CONTRACT.md` and verify all three modes are documented.
-
 ## TODO 3 — Resolve the free-tier contradiction
 * First go to [https://choosealicense.com/licenses/gpl-3.0/](https://choosealicense.com/licenses/gpl-3.0/) and learn how open-source products can fund development without feature-hostage, then remove word limits and paid-unlimited gating from the core product; define optional donations, paid support, enterprise packaging, and sponsored model hosting as funding mechanisms.
 * Expected visible result: open `docs/BUSINESS_MODEL.md` and verify the core app remains unlimited and free.
-
-## TODO 4 — Separate code licences from model licences
-* First go to [https://reuse.software/tutorial/](https://reuse.software/tutorial/) and learn software bill-of-materials and per-file/per-asset licence tracking, then create `docs/MODEL_LICENSE_POLICY.md`; require every downloadable model to record licence, commercial-use status, source URL, checksum, size, and redistribution permission.
-* Expected visible result: run `rg "commercial|checksum|redistribution" docs/MODEL_LICENSE_POLICY.md`.
-
-## TODO 5 — Mark Shenava as an optional non-commercial engine
-* First go to [https://huggingface.co/collections/Reza2kn/shenava-10-open-streaming-persian-asr-and-captioning](https://huggingface.co/collections/Reza2kn/shenava-10-open-streaming-persian-asr-and-captioning) and learn the Shenava family, exports, and model-card licence constraints, then add Shenava integration to the architecture but do not bundle its weights in commercial distributions unless a separate licence is obtained; expose a licence warning in the model manager.
-* Expected visible result: run `rg "Shenava" docs/MODEL_LICENSE_POLICY.md` and inspect the recorded `CC-BY-NC-4.0` restriction.
 
 ## TODO 6 — Correct the Vosk TTS assumption
 * First go to [https://alphacephei.com/vosk/](https://alphacephei.com/vosk/) and learn that Vosk is an offline automatic speech-recognition toolkit, then rename every planned `Vosk TTS` component to `Vosk ASR`; choose Piper or Coqui/sherpa-onnx for text-to-speech.
@@ -47,18 +31,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 ## TODO 7 — Define supported operating-system versions
 * First go to [https://v2.tauri.app/start/prerequisites/](https://v2.tauri.app/start/prerequisites/) and learn Tauri desktop prerequisites and platform-specific dependencies, then write the minimum supported Windows, macOS, X11 Linux, and Wayland Linux versions; explicitly label Wayland text injection as compositor-dependent.
 * Expected visible result: open `docs/SUPPORT_MATRIX.md` and verify four platform rows and a Wayland caveat.
-
-## TODO 8 — Define measurable performance budgets
-* First go to [https://bheisler.github.io/criterion.rs/book/](https://bheisler.github.io/criterion.rs/book/) and learn benchmark-driven latency and regression thresholds, then set budgets for microphone-to-preview, end-of-speech-to-final-text, paste completion, idle RAM, active CPU, and battery mode; record separate targets for low, mid, and high hardware tiers.
-* Expected visible result: run `rg "p50|p95|RAM|CPU" docs/PERFORMANCE_BUDGETS.md`.
-
-## TODO 9 — Define the Persian quality bar
-* First go to [https://arxiv.org/abs/2505.21230](https://arxiv.org/abs/2505.21230) and learn why Persian ASR must be tested across standard speech, accents, spontaneous speech, and age groups, then create a test matrix covering formal Persian, colloquial Persian, code-switching, noisy rooms, children, older speakers, and at least six regional accents.
-* Expected visible result: run `rg "colloquial|code-switch|accent|children" docs/PERSIAN_QUALITY_BAR.md`.
-
-## TODO 10 — Create the 200-plus feature registry
-* First go to [https://semver.org/](https://semver.org/) and learn how stable feature identifiers support release planning, then create `docs/FEATURES.md` with immutable IDs such as `F-ASR-001`; map every feature to phase, owner, platform, model dependency, privacy risk, and acceptance test.
-* Expected visible result: run `rg -c "^\| F-" docs/FEATURES.md` and ensure the count is at least 220.
 
 ## TODO 11 — Install the toolchains
 * First go to [https://v2.tauri.app/start/prerequisites/](https://v2.tauri.app/start/prerequisites/) and learn the OS-specific Rust, Node.js, WebView, and build dependencies required by Tauri, then install stable Rust, pnpm, Node LTS, and the platform build tools on one Windows, one macOS, and one Linux development machine.
@@ -87,10 +59,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 ## TODO 17 — Add frontend lint gates
 * First go to [https://vite.dev/guide/](https://vite.dev/guide/) and learn Vite project scripts and modern frontend validation, then configure ESLint for TypeScript and React hooks; add a formatting check without changing runtime code.
 * Expected visible result: run `pnpm lint` and get exit code 0.
-
-## TODO 18 — Adopt conventional commits
-* First go to [https://www.conventionalcommits.org/en/v1.0.0/](https://www.conventionalcommits.org/en/v1.0.0/) and learn machine-readable commit intent and release-note generation, then add `CONTRIBUTING.md` examples for `feat:`, `fix:`, `perf:`, `docs:`, and breaking changes.
-* Expected visible result: run `rg "feat:|fix:|perf:" CONTRIBUTING.md`.
 
 ## TODO 19 — Add a decision log
 * First go to [https://v2.tauri.app/concept/architecture/](https://v2.tauri.app/concept/architecture/) and learn how the Tauri frontend, IPC boundary, and Rust process relate, then create `docs/adr/` and write ADRs for Tauri, Rust audio ownership, pluggable ASR, local-only defaults, and clipboard-first insertion.
@@ -124,45 +92,21 @@ Build a Persian-First Local Voice-Typing Desktop App
 * First go to [https://v2.tauri.app/develop/calling-rust/](https://v2.tauri.app/develop/calling-rust/) and learn typed frontend-to-Rust command invocation, then add a `get_app_status` command returning version, platform, engine state, and privacy mode.
 * Expected visible result: run the app, invoke the command from the dev console, and see a typed JSON object.
 
-## TODO 27 — Create typed Rust-to-frontend events
-* First go to [https://v2.tauri.app/develop/calling-frontend/](https://v2.tauri.app/develop/calling-frontend/) and learn event emission from Rust into the webview, then emit `dictation-state-changed`, `partial-transcript`, `final-transcript`, and `error` events.
-* Expected visible result: run `pnpm tauri dev`, start the mock engine, and see events in the UI log.
-
 ## TODO 28 — Create the tray icon
 * First go to [https://v2.tauri.app/learn/system-tray/](https://v2.tauri.app/learn/system-tray/) and learn Tauri tray creation, menus, and click events, then add a tray icon with Start dictation, Pause, Open, Settings, and Quit.
 * Expected visible result: launch the app and verify all five tray actions work.
-
-## TODO 29 — Keep the app alive when the window closes
-* First go to [https://v2.tauri.app/learn/system-tray/](https://v2.tauri.app/learn/system-tray/) and learn background tray-app lifecycle, then intercept window close, hide the window, and keep audio services stopped unless a dictation mode is active.
-* Expected visible result: close the window and verify the tray remains while Task Manager/Activity Monitor shows one process.
 
 ## TODO 30 — Add single-instance protection
 * First go to [https://v2.tauri.app/concept/architecture/](https://v2.tauri.app/concept/architecture/) and learn desktop process lifecycle and deep-link activation, then prevent two app instances; focus the existing window when the executable is launched twice.
 * Expected visible result: double-launch the app and verify only one process and one window exist.
 
-## TODO 31 — Add global shortcut registration
-* First go to [https://v2.tauri.app/plugin/global-shortcut/](https://v2.tauri.app/plugin/global-shortcut/) and learn registering and unregistering system-wide shortcuts, then register a default push-to-talk shortcut and show a conflict error instead of silently failing.
-* Expected visible result: press the shortcut outside the app and see the listening overlay.
-
 ## TODO 32 — Add editable shortcut capture
 * First go to [https://v2.tauri.app/plugin/global-shortcut/](https://v2.tauri.app/plugin/global-shortcut/) and learn shortcut parsing and platform modifier differences, then build a shortcut recorder that accepts keyboard combinations, rejects reserved keys, and saves the result.
 * Expected visible result: change the shortcut, restart the app, and verify the new combination works.
 
-## TODO 33 — Add push-to-talk key-down handling
-* First go to [https://v2.tauri.app/plugin/global-shortcut/](https://v2.tauri.app/plugin/global-shortcut/) and learn press and release semantics for global shortcuts, then start capture on key-down and stop/finalise on key-up; protect against repeated key events.
-* Expected visible result: hold the shortcut for three seconds, release it, and see exactly one transcript.
-
-## TODO 34 — Add toggle dictation mode
-* First go to [https://v2.tauri.app/plugin/global-shortcut/](https://v2.tauri.app/plugin/global-shortcut/) and learn stateful global shortcut actions, then use a second configurable shortcut to toggle capture on and off.
-* Expected visible result: press once to start and once to stop; verify the tray state changes both times.
-
 ## TODO 35 — Add cancel-dictation shortcut
 * First go to [https://v2.tauri.app/plugin/global-shortcut/](https://v2.tauri.app/plugin/global-shortcut/) and learn safe interruption of background work, then register Escape or a configurable global cancel action that discards the active utterance.
 * Expected visible result: speak, cancel, and confirm no text is pasted or added to history.
-
-## TODO 36 — Add undo-last-dictation shortcut
-* First go to [https://v2.tauri.app/plugin/global-shortcut/](https://v2.tauri.app/plugin/global-shortcut/) and learn reversible text insertion workflows, then store the exact last inserted text and issue an app-appropriate undo only when the target window is unchanged.
-* Expected visible result: dictate into a text editor, invoke undo, and verify only the last insertion disappears.
 
 ## TODO 37 — Add auto-start setting
 * First go to [https://v2.tauri.app/plugin/autostart/](https://v2.tauri.app/plugin/autostart/) and learn cross-platform launch-at-login behaviour, then add a disabled-by-default auto-start toggle and show its actual OS registration state.
@@ -196,10 +140,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 * First go to [https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir) and learn the HTML `dir` attribute and RTL inheritance, then default to Persian when the OS locale is Persian; support Persian and English UI packs with correct direction switching.
 * Expected visible result: switch locale and inspect that `<html dir>` changes between `rtl` and `ltr`.
 
-## TODO 45 — Add searchable settings
-* First go to [https://sqlite.org/fts5.html](https://sqlite.org/fts5.html) and learn full-text search concepts for local settings discovery, then index setting titles, aliases, and help keywords; include Persian and English synonyms.
-* Expected visible result: search `نیم‌فاصله`, `hotkey`, and `مدل`; verify the correct settings are highlighted.
-
 ## TODO 46 — Enumerate microphone devices
 * First go to [https://github.com/RustAudio/cpal](https://github.com/RustAudio/cpal) and learn audio hosts, input devices, and supported stream configurations, then list microphones with stable internal IDs, friendly names, channel counts, and sample rates.
 * Expected visible result: open Audio settings and verify all OS microphones appear.
@@ -227,10 +167,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 ## TODO 52 — Convert stereo to mono
 * First go to [https://github.com/RustAudio/cpal](https://github.com/RustAudio/cpal) and learn channel layouts and sample averaging, then downmix multi-channel input deterministically while avoiding clipping.
 * Expected visible result: feed a stereo fixture and run `cargo test -p audio downmix`.
-
-## TODO 53 — Resample to model rate
-* First go to [https://github.com/HEnquist/rubato](https://github.com/HEnquist/rubato) and learn chunked real-time sample-rate conversion, then resample arbitrary device rates to 16 kHz for ASR and 48 kHz for RNNoise when enabled.
-* Expected visible result: run `cargo test -p audio resample` and verify expected output lengths.
 
 ## TODO 54 — Normalise sample amplitude safely
 * First go to [https://doc.rust-lang.org/book/](https://doc.rust-lang.org/book/) and learn numeric conversion and clipping protection, then convert integer device samples to normalised floats and clamp invalid values.
@@ -300,17 +236,9 @@ Build a Persian-First Local Voice-Typing Desktop App
 * First go to [https://github.com/RustAudio/cpal](https://github.com/RustAudio/cpal) and learn buffer size and wake-up frequency trade-offs, then use larger buffers, disable live preview, and prefer lightweight VAD/ASR when battery saver is active.
 * Expected visible result: enable battery mode and verify diagnostics show the low-power profile.
 
-## TODO 71 — Integrate Silero VAD
-* First go to [https://github.com/snakers4/silero-vad](https://github.com/snakers4/silero-vad) and learn streaming speech-probability inference and model state, then run Silero VAD locally on fixed-size frames and expose speech probability to the Rust state machine.
-* Expected visible result: speak and pause; verify the live probability graph tracks speech.
-
 ## TODO 72 — Add WebRTC VAD fallback
 * First go to [https://webrtc.googlesource.com/src/+/refs/heads/main/modules/audio_processing/](https://webrtc.googlesource.com/src/+/refs/heads/main/modules/audio_processing/) and learn traditional frame-level voice detection, then implement a lightweight fallback for unsupported ONNX environments.
 * Expected visible result: force fallback mode and verify dictation still segments speech.
-
-## TODO 73 — Create the endpoint state machine
-* First go to [https://github.com/snakers4/silero-vad](https://github.com/snakers4/silero-vad) and learn hysteresis, minimum speech, and minimum silence, then implement Idle, Primed, Speaking, Trailing, Finalising, and Cancelled states with explicit transition tests.
-* Expected visible result: run `cargo test -p audio endpoint_state`.
 
 ## TODO 74 — Tune minimum speech duration
 * First go to [https://github.com/snakers4/silero-vad](https://github.com/snakers4/silero-vad) and learn rejecting clicks and brief non-speech sounds, then ignore events shorter than the configured speech duration unless push-to-talk is active.
@@ -572,14 +500,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 * First go to [https://arxiv.org/abs/2111.03470](https://arxiv.org/abs/2111.03470) and learn speech expansion into structured addresses, then support `at`, `dot`, Persian command synonyms, and user snippets for frequent addresses.
 * Expected visible result: dictate an email and validate it with a local parser.
 
-## TODO 139 — Add Persian punctuation restoration
-* First go to [https://arxiv.org/abs/2603.05314](https://arxiv.org/abs/2603.05314) and learn the PersianPunc approach and the risk of LLM over-correction, then integrate the lightweight punctuation model as an optional post-processor that only inserts punctuation.
-* Expected visible result: run the Persian punctuation test set and verify words remain byte-for-byte unchanged.
-
-## TODO 140 — Add punctuation commands
-* First go to [https://alphacephei.com/vosk/](https://alphacephei.com/vosk/) and learn restricted grammar recognition for control phrases, then support Persian and English commands for comma, period, question mark, colon, semicolon, quotes, parentheses, and ellipsis.
-* Expected visible result: dictate every command and verify the symbol appears without the command words.
-
 ## TODO 141 — Add smart Persian question marks
 * First go to [https://arxiv.org/abs/2603.05314](https://arxiv.org/abs/2603.05314) and learn sentence-level punctuation decisions, then use Persian `؟` in Persian contexts and `?` in code/English profiles.
 * Expected visible result: dictate Persian and English questions and verify the correct glyph.
@@ -587,10 +507,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 ## TODO 142 — Add smart comma style
 * First go to [https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir) and learn RTL punctuation rendering, then use Persian comma `،` in Persian prose and ASCII comma in code or English profiles.
 * Expected visible result: dictate mixed content and verify profile-specific punctuation.
-
-## TODO 143 — Add filler-word removal
-* First go to [https://github.com/roshan-research/hazm](https://github.com/roshan-research/hazm) and learn token-level transformations and false-positive avoidance, then remove configurable fillers such as `اِ`, `اوم`, `یعنی` only when detected as discourse fillers; preserve meaningful uses.
-* Expected visible result: run colloquial fixtures and compare raw versus cleaned text.
 
 ## TODO 144 — Add repeated-word cleanup
 * First go to [https://github.com/roshan-research/hazm](https://github.com/roshan-research/hazm) and learn disfluency correction without deleting emphasis, then collapse accidental immediate repetitions while preserving deliberate emphatic repetition through a strict threshold.
@@ -664,10 +580,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 * First go to [https://v2.tauri.app/plugin/dialog/](https://v2.tauri.app/plugin/dialog/) and learn safe file selection and user-owned backups, then support versioned JSON and CSV with validation, duplicate preview, and dry-run import.
 * Expected visible result: export, delete an entry, re-import, and verify exact restoration.
 
-## TODO 162 — Add snippet expansion
-* First go to [https://sqlite.org/docs.html](https://sqlite.org/docs.html) and learn keyed local templates, then map spoken triggers to text snippets; support placeholders such as date, clipboard, and cursor position only after explicit enablement.
-* Expected visible result: say a trigger and verify the expansion appears in preview.
-
 ## TODO 163 — Add snippet collision handling
 * First go to [https://sqlite.org/docs.html](https://sqlite.org/docs.html) and learn deterministic matching and ambiguity UI, then rank exact, app-specific, and longest-match snippets; prompt when two remain tied.
 * Expected visible result: create a collision and verify no silent arbitrary choice occurs.
@@ -675,10 +587,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 ## TODO 164 — Add Persian emoji commands
 * First go to [https://alphacephei.com/vosk/](https://alphacephei.com/vosk/) and learn small command grammars and symbol mapping, then support common Persian emoji names, aliases, and skin-tone choices.
 * Expected visible result: dictate ten emoji commands and verify the expected Unicode sequences.
-
-## TODO 165 — Add Persian formatting commands
-* First go to [https://alphacephei.com/vosk/](https://alphacephei.com/vosk/) and learn voice command parsing, then support new line, new paragraph, bullet, numbered list, heading, bold, italic, quote, undo command, and literal mode.
-* Expected visible result: dictate a formatted note in the built-in editor and inspect the structure.
 
 ## TODO 166 — Add literal dictation mode
 * First go to [https://alphacephei.com/vosk/](https://alphacephei.com/vosk/) and learn escaping command words, then provide a temporary mode where punctuation and formatting phrases are typed as spoken.
@@ -699,14 +607,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 ## TODO 170 — Add mixed-direction preview
 * First go to [https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir) and learn Unicode bidirectional text behaviour, then render Persian prose with embedded code, URLs, numbers, and English terms using bidi isolation.
 * Expected visible result: open the mixed-script fixture page and verify punctuation and caret movement remain sane.
-
-## TODO 171 — Build a platform text-insertion trait
-* First go to [https://github.com/enigo-rs/enigo](https://github.com/enigo-rs/enigo) and learn cross-platform input simulation and platform limitations, then define paste_text, type_text, key_combo, focused_app, focused_window, and capability methods with native adapters.
-* Expected visible result: run unit tests using a fake platform adapter.
-
-## TODO 172 — Implement clipboard-first insertion
-* First go to [https://github.com/1Password/arboard](https://github.com/1Password/arboard) and learn cross-platform clipboard text handling, then save current text clipboard content, write transcript, paste, then restore when safe.
-* Expected visible result: dictate into a text editor and verify text appears while the prior clipboard returns.
 
 ## TODO 173 — Add clipboard restore delay tuning
 * First go to [https://github.com/1Password/arboard](https://github.com/1Password/arboard) and learn clipboard ownership timing across applications, then use app-specific or measured restore delays and retry when the target reads clipboard slowly.
@@ -1040,10 +940,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 * First go to [https://www.jsonrpc.org/specification](https://www.jsonrpc.org/specification) and learn stable API versioning and error contracts, then document local commands for start, stop, status, transcribe-file, transform-text, and list-models.
 * Expected visible result: run API conformance tests against the documentation examples.
 
-## TODO 256 — Build the CLI
-* First go to [https://docs.rs/clap/latest/clap/](https://docs.rs/clap/latest/clap/) and learn typed command-line parsers and subcommands, then create `voice-typing status`, `record`, `transcribe`, `models`, `history`, `doctor`, and `benchmark`.
-* Expected visible result: run `voice-typing --help` and execute every subcommand smoke test.
-
 ## TODO 257 — Add a local-only HTTP API option
 * First go to [https://v2.tauri.app/security/](https://v2.tauri.app/security/) and learn loopback services and authentication, then offer an expert-mode loopback API bound to `127.0.0.1` with a random key stored in OS keyring; default Off.
 * Expected visible result: enable it and verify remote hosts cannot connect.
@@ -1055,10 +951,6 @@ Build a Persian-First Local Voice-Typing Desktop App
 ## TODO 259 — Add no-telemetry enforcement tests
 * First go to [https://www.eff.org/issues/privacy](https://www.eff.org/issues/privacy) and learn verifying absence of unintended network traffic, then run the app through dictation, history, models already installed, TTS, and local rewriting while blocking the network; fail tests on unexpected sockets.
 * Expected visible result: execute `pnpm test:offline` and inspect the captured connection report.
-
-## TODO 260 — Redact logs
-* First go to [https://tokio.rs/tokio/topics/tracing](https://tokio.rs/tokio/topics/tracing) and learn structured field-level redaction, then ban raw audio, transcripts, clipboard content, paths with usernames, and secrets from normal logs.
-* Expected visible result: run redaction fixtures and search the output for seeded sensitive strings.
 
 ## TODO 261 — Add rotating local logs
 * First go to [https://docs.rs/tracing-appender/latest/tracing_appender/](https://docs.rs/tracing-appender/latest/tracing_appender/) and learn non-blocking file appenders and rotation, then keep small bounded logs with user-controlled retention and a Clear button.
@@ -1164,7 +1056,70 @@ Build a Persian-First Local Voice-Typing Desktop App
 * First go to [https://semver.org/](https://semver.org/) and learn stable compatibility guarantees, then require performance, privacy, accessibility, Persian quality, platform, upgrade, and recovery thresholds before 1.0.
 * Expected visible result: run `pnpm release:gate` and produce a signed checklist report.
 
+## TODO 287 — Import a model from a local file, with no network
+* First go to [https://doc.rust-lang.org/std/fs/fn.copy.html](https://doc.rust-lang.org/std/fs/fn.copy.html) and learn atomic file staging, then accept a user-supplied model archive from disk: verify its checksum against the registry entry, install it into the model directory, and register it without any HTTP request. The download manager (TODO 239) covers the online path only, so an air-gapped machine currently cannot install a model at all.
+* Expected visible result: disable networking, import a model file, and confirm it appears in the Models screen as installed and is selectable for dictation.
+
+## TODO 288 — Show a waiting state while the microphone starts delivering audio
+* First go to [https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API) and learn why a capture device can open successfully and still emit silence, then use `RecordingOptions::wait_for_audio` in the microphone test and show an explicit "waiting for the microphone" state with a cancel button. Measured on this hardware: a Realtek array emits ~20 s of exact zeros after every capture stream opens, so a fixed five-second test can never capture speech there, and a bare progress bar during that wait is indistinguishable from a hang.
+* Expected visible result: start the test on a slow-starting device, observe the waiting state, speak, and confirm the saved WAV contains audible speech rather than silence.
+
+## TODO 289 — Record the device warm-up characteristic in diagnostics
+* First go to [https://docs.rs/cpal/latest/cpal/](https://docs.rs/cpal/latest/cpal/) and learn per-device stream startup behaviour, then measure and display, per input device, how long it takes from stream open to first non-zero sample, and store the figure so the mic test and dictation can size their waits from data rather than a hardcoded guess.
+* Expected visible result: open Diagnostics, run the probe, and confirm it reports a warm-up figure per device (0 ms for a device that starts immediately).
+
+## TODO 290 — Build the Persian evaluation axis matrix
+* First go to [https://github.com/jitsi/jiwer](https://github.com/jitsi/jiwer) and learn WER/CER measurement over stratified sets, then extend the evaluation set (TODO 122) from clean fixtures into labelled strata: regional accents, background-noise levels, colloquial versus formal register, speaker age bands, and Persian-English code-switching. Report WER/CER per stratum, not only in aggregate, so a single number cannot hide a class of speakers the app fails.
+* Expected visible result: run `pnpm eval:persian` and produce a table with a WER and CER row per stratum, each with its sample count.
+
+## TODO 291 — Verify insertion per application class
+* First go to [https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-clientportal](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-clientportal) and learn how text controls differ across frameworks, then build an insertion conformance matrix covering browsers (Chromium, Firefox), Office apps, terminals (Windows Terminal, VS Code, native consoles), Electron apps, and Java/Swing apps. Record pass/fail and the fallback actually used per target, because "works in every app" is currently asserted rather than measured.
+* Expected visible result: run the insertion matrix and produce a per-application table showing the insertion path taken and whether the text arrived intact.
+
+## TODO 292 — Document the elevated-window insertion limitation
+* First go to [https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control](https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control) and learn why a medium-integrity process cannot send input to a high-integrity window, then detect the case and tell the user plainly instead of silently dropping the text. A UIAccess-signed helper is explicitly out of scope; the honest behaviour is a clear message naming the target window.
+* Expected visible result: focus an elevated window, dictate, and confirm a specific "cannot type into an elevated window" message appears and no text is lost silently.
+
+## TODO 293 — Add the offline-enforcement test suite
+* First go to [https://doc.rust-lang.org/std/net/struct.TcpListener.html](https://doc.rust-lang.org/std/net/struct.TcpListener.html) and learn socket-level interception in tests, then implement the suite TODO 259 promises: fail the build if any code path opens a socket while the app is in local-only mode, with download and update paths as the only opt-in exceptions. The feature status map lists this as implemented, but no test file exists.
+* Expected visible result: run `cargo test -p shenvis-core --test offline_enforcement` and confirm it fails when a deliberate outbound request is added.
+
 ---
+
+## Remaining work by milestone
+
+Everything below is *not* yet done. A completed TODO is **deleted** from this file
+rather than annotated, so any number still present is open; `docs/FEATURE_STATUS.md`
+(generated) holds per-feature state, and git history holds the evidence for each
+retirement. Retired work keeps its immutable `F-*` ID — code comments cite that,
+not the TODO number, which is why `docs/` and ADRs still mention retired numbers as
+historical provenance.
+
+| Milestone | Major remaining work |
+|---|---|
+| **0.2** | Persian evaluation, model UI, transcript stability, history/search |
+| **0.3** | Overlay, macOS/Linux insertion, Wayland handling, app profiles |
+| **0.4** | Dictionaries, snippets, exports, retention, accessibility polish |
+| **0.5** | Local LLM rewriting, grammar, tone, translation, code/math modes, TTS |
+| **0.6** | Persian wake word, enrolment, commands, hands-free reliability |
+| **0.7** | Plugins, developer API, self-hosted sync, companion protocol |
+| **1.0** | CI matrix, installers, signing, updates, security, accessibility and release gates |
+
+### Hardest open problems
+
+1. Reliable text insertion across macOS, X11, and especially Wayland.
+2. Persian quality across real-world speakers rather than two clean fixtures.
+3. Holding latency down while adding grammar correction and other local AI.
+4. Wake-word false-positive rates.
+5. Packaging ONNX/Vosk/TTS dependencies cleanly.
+6. Installers, permissions, signing, updates, and support on three operating systems.
+
+### Deliberately still open, with reasons
+
+- **TODO 12** — cited by both IMPLEMENTED and SCAFFOLDED rows — latency budget unproven.
+- **TODO 198** — offline enforcement has no test files yet (see TODO 259).
+- **TODO 239** — download manager ships, but air-gapped import does not (TODO 287).
+- **TODO 259** — marked IMPLEMENTED in the status map, but no telemetry/offline test file exists.
 
 ## Definition of done for every TODO
 

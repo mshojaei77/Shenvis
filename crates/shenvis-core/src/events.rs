@@ -1,4 +1,4 @@
-//! Typed Rust-to-frontend event payloads (TODO 27).
+//! Typed Rust-to-frontend event payloads (F-IPC-027).
 //!
 //! Each struct maps 1:1 to the payload the frontend `events.ts` casts onto
 //! the matching event name — field names are camelCase to match the TS
@@ -21,10 +21,10 @@ pub enum DictationState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum DictationMode {
-    /// Hold the shortcut down to talk, release to commit (TODO 33).
+    /// Hold the shortcut down to talk, release to commit (F-DESKTOP-033).
     #[default]
     Hold,
-    /// Press once to start, press again to stop (TODO 34).
+    /// Press once to start, press again to stop (F-DESKTOP-034).
     Toggle,
 }
 

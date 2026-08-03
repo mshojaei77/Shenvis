@@ -1,4 +1,4 @@
-//! First-phoneme retention: energy VAD vs Silero + pre-roll (TODO 71, 57).
+//! First-phoneme retention: energy VAD vs Silero + pre-roll (F-VAD-071, 57).
 //!
 //! The acceptance claim is that the energy VAD clips the start of a sharply
 //! onsetting word while Silero plus pre-roll retains it. This measures that on

@@ -2,10 +2,13 @@
 
 **Version 1.0. Status: ratified (TODO 25).**
 
-Semver discipline (TODO 10/25 learning): a milestone ships only when its **entry and
+Semver discipline (TODO 25 learning): a milestone ships only when its **entry and
 exit criteria** are met. Feature work is tracked by immutable `F-*` IDs
 (`docs/FEATURES.md`); each release notes the F-IDs it adds. Within a milestone, TODOs
 are implemented in numeric order; dependencies never jump ahead of their prerequisites.
+
+A completed TODO is **deleted** from IDEA.md rather than annotated, so any TODO number
+still cited here is by definition open. Retired work is referenced by its F-ID.
 
 | Milestone | Entry criteria (start when) | Exit criteria (done when) | Primary F-IDs |
 |---|---|---|---|
@@ -16,7 +19,7 @@ are implemented in numeric order; dependencies never jump ahead of their prerequ
 | **0.5 — Intelligence** | 0.4 exit | Local grammar/tone/correction via llama.cpp with constrained JSON + protected tokens + timeout fallback; code mode, math mode, translation mode; Piper/Coqui read-back + voice controls; diarisation interface; a11y hardening pass | F-AI-148…, F-TTS-230…, F-A11Y-224… |
 | **0.6 — Hands-free** | 0.5 exit | openWakeWord backend + Persian wake word + enrolment + false-trigger protection + privacy indicator; sleep/wake commands; no-speech timeout; barge-in; endpoint regression fixtures | F-WAKE-081… |
 | **0.7 — Ecosystem** | 0.6 exit | CLI subcommands; loopback HTTP API (default off); JSON-RPC plugin runner + manifest + permission prompts; WASI experiment; developer API docs; self-hosted encrypted sync plugin experiment; companion protocol design | F-PLUGIN-251…, F-CLI-256, F-API-257… |
-| **1.0 — Stable** | 0.7 exit | `pnpm release:gate` (TODO 286) passes on Windows, macOS, X11 Linux, and documented Wayland configurations: performance budgets met (TODO 8), offline socket suite green (TODO 259), no-telemetry enforced, a11y checklist no-critical-failures (TODO 272), Persian quality bar met (TODO 9), upgrades + recovery + backups tested, signing/notarisation/packages + SBOM + checksums published, security policy live (TODO 281) | F-TEST-259…, F-REL-274… |
+| **1.0 — Stable** | 0.7 exit | `pnpm release:gate` (TODO 286) passes on Windows, macOS, X11 Linux, and documented Wayland configurations: performance budgets met (`docs/PERFORMANCE_BUDGETS.md`), offline socket suite green (TODO 293), no-telemetry enforced, a11y checklist no-critical-failures (TODO 272), Persian quality bar met (`docs/PERSIAN_QUALITY_BAR.md`, per-stratum via TODO 290), upgrades + recovery + backups tested, signing/notarisation/packages + SBOM + checksums published, security policy live (TODO 281) | F-TEST-259…, F-REL-274… |
 
 ## Versioning policy
 

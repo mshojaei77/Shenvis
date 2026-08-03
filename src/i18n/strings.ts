@@ -102,7 +102,7 @@ export interface ShenvisStrings {
   statusIncompatible: string;
   commercialYes: string;
   commercialNo: string;
-  // Settings search aliases (TODO 45). Not shown anywhere: extra keywords that
+  // Settings search aliases (F-UI-045). Not shown anywhere: extra keywords that
   // should find a card even though they are not one of its visible labels — the
   // acceptance queries `hotkey` and `مدل` match no label on their own, and a
   // user types the word they know, not the word we happened to print.
@@ -152,7 +152,7 @@ export interface ShenvisStrings {
   eventLog: string;
   noEvents: string;
   engineState: string;
-  // VAD diagnostics (TODO 71)
+  // VAD diagnostics (F-VAD-071)
   vadBackend: string;
   vadBackendLabel: string;
   vadModelRevision: string;

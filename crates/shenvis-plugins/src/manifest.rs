@@ -1,4 +1,4 @@
-//! Plugin manifest (TODO 260+). Plugins declare permissions explicitly;
+//! Plugin manifest (F-PRIV-260+). Plugins declare permissions explicitly;
 //! nothing is granted implicitly.
 
 use serde::{Deserialize, Serialize};

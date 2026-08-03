@@ -1,4 +1,4 @@
-//! Silero VAD backend (TODO 71), feature `silero`.
+//! Silero VAD backend (F-VAD-071), feature `silero`.
 //!
 //! **Scope: speech probability only.** Silero replaces the energy heuristic as
 //! the probability source; every endpoint decision (min-speech, min-silence,

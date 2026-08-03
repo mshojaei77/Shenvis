@@ -1,4 +1,4 @@
-//! Filler-word removal (TODO 143) and repeated-word cleanup (TODO 144).
+//! Filler-word removal (F-NLP-143) and repeated-word cleanup (TODO 144).
 //! Bilingual: Persian fillers first, then common English fillers.
 
 /// Filler tokens removed when they appear as standalone words.
@@ -8,7 +8,7 @@ const FILLERS: &[&str] = &[
     "um", "uh", "hmm", "erm", "er", "ah", "like",
 ];
 
-/// Remove standalone filler words (TODO 143).
+/// Remove standalone filler words (F-NLP-143).
 pub fn remove_fillers(input: &str, enabled: bool) -> String {
     if !enabled {
         return input.to_string();

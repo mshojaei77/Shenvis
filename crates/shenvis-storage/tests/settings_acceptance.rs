@@ -1,4 +1,4 @@
-//! Settings persistence acceptance tests (TODO 45).
+//! Settings persistence acceptance tests (F-UI-045).
 //!
 //! These exercise the storage layer plus the desktop's ordering rules without a
 //! Tauri runtime: constructing an `App` requires a window and an event loop, so

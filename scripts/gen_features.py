@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Generate docs/FEATURES.md from IDEA.md (the 286-TODO source of truth).
+"""Generate docs/FEATURES.md from IDEA.md plus docs/FEATURES_RETIRED.md.
 
 Every TODO >= 12 becomes one immutable feature row `F-<CAT>-<NNN>` where NNN is the
 TODO number (stable, traceable back to IDEA.md). Columns:
   Feature ID | Feature | Phase | Owner | Platform | Model dependency | Privacy risk | Acceptance test
+
+IDEA.md deletes a TODO once it is confirmed done, but `F-*` IDs are permanent
+contracts (ROADMAP.md) and other docs, ADRs, and code comments cite them. Retired
+rows therefore live in `docs/FEATURES_RETIRED.md` and are merged back in here, so
+the registry never shrinks when work is completed.
 
 Regenerate after any IDEA.md edit:
     python scripts/gen_features.py
@@ -17,6 +22,7 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 IDEA = ROOT / "IDEA.md"
 OUT = ROOT / "docs" / "FEATURES.md"
+RETIRED = ROOT / "docs" / "FEATURES_RETIRED.md"
 MIN_ROWS = 220
 
 # (first_todo, last_todo, category) — category mirrors the owning crate/domain
@@ -28,6 +34,10 @@ CATS = [
     (224, 229, "A11Y"), (230, 234, "TTS"), (235, 238, "AI"), (239, 250, "MODEL"),
     (251, 255, "PLUGIN"), (256, 256, "CLI"), (257, 258, "API"), (259, 264, "PRIV"),
     (265, 273, "TEST"), (274, 286, "REL"),
+    # Added after the first IDEA.md prune. Ranges are per-TODO here rather than
+    # blocks, because these were appended by topic, not by numeric area.
+    (287, 287, "MODEL"), (288, 289, "AUD"), (290, 291, "TEST"),
+    (292, 292, "INS"), (293, 293, "PRIV"),
 ]
 
 # (first_todo, last_todo, release slice) — target slice in which the capability ships
@@ -37,6 +47,9 @@ PHASES = [
     (146, 147, "0.4"), (148, 155, "0.5"), (156, 170, "0.4"), (171, 198, "0.3"),
     (199, 221, "0.4"), (222, 223, "0.5"), (224, 229, "0.5"), (230, 238, "0.5"),
     (239, 245, "0.4"), (246, 250, "0.5"), (251, 258, "0.7"), (259, 286, "1.0"),
+    # Post-prune additions: each lands in the slice whose exit criteria it gates.
+    (287, 287, "0.4"), (288, 289, "0.1"), (290, 290, "0.2"),
+    (291, 292, "0.3"), (293, 293, "1.0"),
 ]
 
 CAT_OWNER = {
@@ -192,11 +205,40 @@ def main() -> int:
         fid = f"F-{cat}-{n:03d}"
         rows.append(f"| {fid} | {title} | {phase} | {owner} | {platform} | {model} | {privacy} | {acceptance} |")
 
-    body = "\n".join(rows) + "\n"
+    # Merge the retired rows back in. They are kept verbatim: an F-ID is a
+    # permanent contract, so a row must not change wording after the TODO that
+    # produced it is deleted from IDEA.md.
+    retired_rows: list[str] = []
+    if RETIRED.exists():
+        retired_rows = [
+            line.rstrip()
+            for line in RETIRED.read_text(encoding="utf-8").splitlines()
+            if re.match(r"^\| F-[A-Z0-9]+-\d+ \|", line)
+        ]
+
+    live_ids = {re.match(r"^\| (F-[A-Z0-9]+-\d+) \|", r).group(1) for r in rows}
+    clashes = sorted(
+        {re.match(r"^\| (F-[A-Z0-9]+-\d+) \|", r).group(1) for r in retired_rows} & live_ids
+    )
+    if clashes:
+        print(
+            "FATAL: these F-IDs are both live in IDEA.md and listed as retired: "
+            + ", ".join(clashes),
+        )
+        return 1
+
+    def fid_num(row: str) -> int:
+        return int(re.match(r"^\| F-[A-Z0-9]+-(\d+) \|", row).group(1))
+
+    all_rows = sorted(rows + retired_rows, key=fid_num)
+    body = "\n".join(all_rows) + "\n"
     OUT.write_text(HEADER + body, encoding="utf-8")
-    print(f"parsed {parsed} TODOs (12..286) -> {len(rows)} feature rows -> {OUT}")
-    if len(rows) < MIN_ROWS:
-        print(f"ERROR: only {len(rows)} rows, need >= {MIN_ROWS}")
+    print(
+        f"parsed {parsed} live TODOs + {len(retired_rows)} retired "
+        f"-> {len(all_rows)} feature rows -> {OUT}"
+    )
+    if len(all_rows) < MIN_ROWS:
+        print(f"ERROR: only {len(all_rows)} rows, need >= {MIN_ROWS}")
         return 1
     return 0
 

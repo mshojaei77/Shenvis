@@ -1,4 +1,4 @@
-//! VAD backend selection and diagnostics (TODO 71).
+//! VAD backend selection and diagnostics (F-VAD-071).
 //!
 //! Startup policy:
 //!

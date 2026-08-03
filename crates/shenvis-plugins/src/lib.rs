@@ -1,4 +1,4 @@
-//! Shenvis plugins crate (TODO 260+): supervised out-of-process JSON-RPC plugins.
+//! Shenvis plugins crate (F-PRIV-260+): supervised out-of-process JSON-RPC plugins.
 //! This slice defines the manifest schema, the JSON-RPC 2.0 wire types, and
 //! the supervision policy (bounded restart, explicit permission surface).
 

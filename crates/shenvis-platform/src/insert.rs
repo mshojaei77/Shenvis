@@ -1,4 +1,4 @@
-//! Clipboard-first text insertion (ADR-0005, TODO 172).
+//! Clipboard-first text insertion (ADR-0005, F-INS-172).
 //!
 //! Sequence: snapshot clipboard -> set our text -> send paste -> restore the
 //! snapshot. The paste keystroke is synthesized with `enigo` (Ctrl+V on
@@ -56,7 +56,7 @@ impl ClipboardFirstInserter {
     }
 
     /// Send Ctrl+Z (Cmd+Z on macOS) to the focused app to undo the last
-    /// inserted dictation (TODO 36).
+    /// inserted dictation (F-DESKTOP-036).
     pub fn undo_last(&self) {
         use enigo::{Direction, Enigo, Key, Keyboard, Settings};
         let Ok(mut enigo) = Enigo::new(&Settings::default()) else {

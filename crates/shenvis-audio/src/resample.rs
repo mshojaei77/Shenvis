@@ -1,4 +1,4 @@
-//! Resampling to the ASR model rate (TODO 53) via Rubato.
+//! Resampling to the ASR model rate (F-AUD-053) via Rubato.
 //! Production path: 48 kHz -> 16 kHz. Tests use exact-length assertions.
 
 use rubato::{Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType};

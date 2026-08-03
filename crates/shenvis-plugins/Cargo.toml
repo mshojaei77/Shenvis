@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Shenvis plugins: supervised out-of-process JSON-RPC plugin manifests (TODO 260+)"
+description = "Shenvis plugins: supervised out-of-process JSON-RPC plugin manifests (F-PRIV-260+)"
 
 [dependencies]
 serde.workspace = true
