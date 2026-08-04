@@ -151,6 +151,31 @@ fn rms_of(frames: &[f32]) -> f32 {
     (frames.iter().map(|f| f * f).sum::<f32>() / frames.len() as f32).sqrt()
 }
 
+fn should_stop_dictation_worker(
+    endpointed: bool,
+    stop_requested: bool,
+    cancel_requested: bool,
+) -> bool {
+    !endpointed || stop_requested || cancel_requested
+}
+
+#[cfg(test)]
+mod dictation_worker_tests {
+    use super::should_stop_dictation_worker;
+
+    #[test]
+    fn regular_vad_endpoint_does_not_stop_user_session() {
+        assert!(!should_stop_dictation_worker(true, false, false));
+    }
+
+    #[test]
+    fn only_user_stop_or_failed_segment_ends_worker() {
+        assert!(should_stop_dictation_worker(false, false, false));
+        assert!(should_stop_dictation_worker(true, true, false));
+        assert!(should_stop_dictation_worker(true, false, true));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Dictation worker (real audio path: CPAL -> ring -> resample -> VAD ->
 // endpoint -> ASR engine -> NLP -> clipboard-first insert -> history)
@@ -649,13 +674,14 @@ fn run_dictation_worker(
             );
         }
 
-        // Only a clean VAD endpoint can rotate to another segment. Capture
-        // failures, explicit stop, and cancellation all leave the session.
-        if !long_session
-            || !endpointed
-            || state.stop_requested.load(Ordering::SeqCst)
-            || state.cancel_requested.load(Ordering::SeqCst)
-        {
+        // VAD endpoints rotate the ASR segment, but never end regular
+        // dictation. The user action owns the session lifecycle; endpointing
+        // is only an internal boundary needed by the streaming engine.
+        if should_stop_dictation_worker(
+            endpointed,
+            state.stop_requested.load(Ordering::SeqCst),
+            state.cancel_requested.load(Ordering::SeqCst),
+        ) {
             break 'session;
         }
 
@@ -668,6 +694,9 @@ fn run_dictation_worker(
                 },
             );
             break 'session;
+        }
+        if !long_session {
+            emit_state_changed(&app, DictationState::Listening, mode, &engine_name);
         }
         let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: String::new() });
     }
