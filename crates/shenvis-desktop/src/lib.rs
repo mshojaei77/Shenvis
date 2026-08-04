@@ -193,6 +193,10 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     // worker pops, resamples to 16 kHz, runs VAD + endpoint, feeds the ASR.
     let ring = AudioRingBuffer::new(48_000 * 4); // 4 s @ 48k
     let (producer, mut consumer) = ring.into_parts();
+    // Track the device name we're currently using so hot-plug recovery can
+    // report what changed without re-reading settings (which may have been
+    // updated while dictation was running).
+    let mut active_device_name: Option<String> = None;
 
     // Use the *persisted* device and gain, so a restart keeps dictating through
     // the microphone the user chose. An absent saved device degrades to the
@@ -208,22 +212,47 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
         GainSetting::Manual(f) => shenvis_audio::GainMode::Manual(f),
     });
 
-    let capture =
-        shenvis_audio::capture::open_capture_stream_with_fallback(device_pref.as_deref(), producer);
-    let (stream, err_rx, sample_rate, opened) = match capture {
-        Ok(v) => v,
-        Err(e) => {
-            let _ = app.emit(
-                EVENT_ERROR,
-                ErrorPayload {
-                    code: "capture.open".into(),
-                    message: e.to_string(),
-                },
-            );
-            finish_session(&state, &app);
-            return;
-        }
+    // Helper to open a capture stream and build a resampler. Returns the
+    // stream, error receiver, sample rate, opened-device info, and resampler.
+    // Used both for initial open and hot-plug recovery (TODO 63).
+    let open_capture = |pref: Option<&str>,
+                        prod: HeapProd<f32>|
+     -> Result<
+        (
+            cpal::Stream,
+            std::sync::mpsc::Receiver<shenvis_audio::capture::CaptureError>,
+            u32,
+            shenvis_audio::capture::OpenedDevice,
+            Resampler16k,
+            usize,
+        ),
+        String,
+    > {
+        let (stream, err_rx, sample_rate, opened) =
+            shenvis_audio::capture::open_capture_stream_with_fallback(pref, prod)
+                .map_err(|e| e.to_string())?;
+        let chunk = (sample_rate as usize) / 50;
+        let resampler =
+            Resampler16k::new(sample_rate as usize, chunk).map_err(|e| e.to_string())?;
+        Ok((stream, err_rx, sample_rate, opened, resampler, chunk))
     };
+
+    let (mut stream, mut err_rx, mut sample_rate, opened, mut resampler, mut chunk_size) =
+        match open_capture(device_pref.as_deref(), producer) {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = app.emit(
+                    EVENT_ERROR,
+                    ErrorPayload {
+                        code: "capture.open".into(),
+                        message: e,
+                    },
+                );
+                finish_session(&state, &app);
+                return;
+            }
+        };
+    active_device_name = Some(opened.name.clone());
     if opened.fell_back {
         // Report the substitution without touching the stored preference.
         let _ = app.emit(
@@ -239,21 +268,6 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
         );
     }
 
-    let chunk_size = (sample_rate as usize) / 50; // 20 ms per block
-    let mut resampler = match Resampler16k::new(sample_rate as usize, chunk_size) {
-        Ok(r) => r,
-        Err(e) => {
-            let _ = app.emit(
-                EVENT_ERROR,
-                ErrorPayload {
-                    code: "resample.init".into(),
-                    message: e,
-                },
-            );
-            finish_session(&state, &app);
-            return;
-        }
-    };
     let selected_vad = vad_backend::select_vad(&shenvis_asr::shenava::models_root());
     if let Some(reason) = selected_vad.fallback_reason.as_ref() {
         // Visible, not silent: the user is told endpoint quality is degraded.
@@ -325,14 +339,83 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             break 'listen;
         }
         if let Ok(err) = err_rx.try_recv() {
-            let _ = app.emit(
-                EVENT_ERROR,
-                ErrorPayload {
-                    code: "capture.stream".into(),
-                    message: err.to_string(),
-                },
-            );
-            break 'listen;
+            match err {
+                shenvis_audio::capture::CaptureError::DeviceDisconnected => {
+                    // Hot-plug recovery (TODO 63): the microphone was unplugged or
+                    // became unavailable. Drop the dead stream, reopen on the
+                    // system default, and continue dictation. The saved preference
+                    // is NOT overwritten — when the device comes back, it will be
+                    // selected again on the next dictation session.
+                    let lost_device = active_device_name
+                        .as_deref()
+                        .unwrap_or("unknown")
+                        .to_string();
+
+                    // Create a fresh ring buffer — the old producer was moved into
+                    // the dead stream and cannot be reused.
+                    let new_ring = AudioRingBuffer::new(48_000 * 4);
+                    let (new_producer, new_consumer) = new_ring.into_parts();
+
+                    // Reopen on the system default (no preference) so we always
+                    // get a working device. The saved pref stays untouched.
+                    match open_capture(None, new_producer) {
+                        Ok((new_stream, new_err_rx, new_rate, new_opened, new_resampler, new_chunk)) => {
+                            let new_device = new_opened.name.clone();
+                            active_device_name = Some(new_device.clone());
+                            stream = new_stream;
+                            err_rx = new_err_rx;
+                            sample_rate = new_rate;
+                            resampler = new_resampler;
+                            chunk_size = new_chunk;
+                            consumer = new_consumer;
+                            // Drain any stale samples from the old ring that may
+                            // still be in the pending buffer — they belong to the
+                            // dead device and would corrupt the new stream's audio.
+                            pending.clear();
+                            vad_pending.clear();
+
+                            let _ = app.emit(
+                                EVENT_ERROR,
+                                ErrorPayload {
+                                    code: "capture.hotplugRecovery".into(),
+                                    message: format!(
+                                        "microphone {:?} disconnected; switched to {:?}. Your saved preference is unchanged.",
+                                        lost_device, new_device
+                                    ),
+                                },
+                            );
+                            // Continue listening on the new device.
+                            continue 'listen;
+                        }
+                        Err(reopen_err) => {
+                            // Could not recover — no input device available at all.
+                            let _ = app.emit(
+                                EVENT_ERROR,
+                                ErrorPayload {
+                                    code: "capture.hotplugFailed".into(),
+                                    message: format!(
+                                        "microphone {:?} disconnected and no replacement found: {}",
+                                        lost_device, reopen_err
+                                    ),
+                                },
+                            );
+                            break 'listen;
+                        }
+                    }
+                }
+                other => {
+                    // Non-disconnect errors (backend glitch, buffer overflow, etc.)
+                    // stop dictation as before.
+                    let _ = app.emit(
+                        EVENT_ERROR,
+                        ErrorPayload {
+                            code: "capture.stream".into(),
+                            message: other.to_string(),
+                        },
+                    );
+                    break 'listen;
+                }
+            }
         }
         let n = consumer.pop_slice(&mut buf);
         if n > 0 {

@@ -28,6 +28,13 @@ pub enum CaptureError {
     NoDevice,
     #[error("no supported stream config: {0}")]
     NoConfig(String),
+    /// The audio device was disconnected or became unavailable during capture.
+    ///
+    /// This is distinct from a generic CPAL error: the caller should attempt
+    /// hot-plug recovery (reopen on the system default) rather than stopping
+    /// dictation entirely (TODO 63).
+    #[error("device disconnected")]
+    DeviceDisconnected,
     #[error("cpal error: {0}")]
     Cpal(String),
 }
@@ -156,6 +163,15 @@ fn build_stream(
     let (err_tx, err_rx) = channel();
     let mut producer = producer;
 
+    /// Map a CPAL stream error to our typed variant so the worker can
+    /// distinguish device disconnection from transient backend glitches.
+    fn map_stream_error(err: cpal::StreamError) -> CaptureError {
+        match err {
+            cpal::StreamError::DeviceNotAvailable => CaptureError::DeviceDisconnected,
+            cpal::StreamError::BackendSpecific { err } => CaptureError::Cpal(err.to_string()),
+        }
+    }
+
     let stream = match sample_format {
         cpal::SampleFormat::F32 => device
             .build_input_stream(
@@ -165,7 +181,7 @@ fn build_stream(
                     let _ = producer.push_slice(&mono);
                 },
                 move |err| {
-                    let _ = err_tx.send(CaptureError::Cpal(err.to_string()));
+                    let _ = err_tx.send(map_stream_error(err));
                 },
                 None,
             )
@@ -179,7 +195,7 @@ fn build_stream(
                     let _ = producer.push_slice(&mono);
                 },
                 move |err| {
-                    let _ = err_tx.send(CaptureError::Cpal(err.to_string()));
+                    let _ = err_tx.send(map_stream_error(err));
                 },
                 None,
             )
@@ -193,7 +209,7 @@ fn build_stream(
                     let _ = producer.push_slice(&mono);
                 },
                 move |err| {
-                    let _ = err_tx.send(CaptureError::Cpal(err.to_string()));
+                    let _ = err_tx.send(map_stream_error(err));
                 },
                 None,
             )
@@ -207,7 +223,7 @@ fn build_stream(
                     let _ = producer.push_slice(&mono);
                 },
                 move |err| {
-                    let _ = err_tx.send(CaptureError::Cpal(err.to_string()));
+                    let _ = err_tx.send(map_stream_error(err));
                 },
                 None,
             )

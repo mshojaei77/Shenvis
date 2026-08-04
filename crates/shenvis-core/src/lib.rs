@@ -6,6 +6,7 @@
 //! or the webview (architecture ADR-0001).
 
 pub mod events;
+pub mod redact;
 pub mod session;
 pub mod settings;
 pub mod status;
