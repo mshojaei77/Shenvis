@@ -1488,10 +1488,12 @@ fn register_shortcuts(app: &tauri::App, settings: &AppSettings) {
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Show Shenvis", true, None::<&str>)?;
-    let toggle = MenuItem::with_id(app, "toggle", "Start / stop dictation", true, None::<&str>)?;
+    let start = MenuItem::with_id(app, "start", "Start dictation", true, None::<&str>)?;
+    let pause = MenuItem::with_id(app, "pause", "Pause", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Shenvis", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Shenvis", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &toggle, &quit])?;
+    let menu = Menu::with_items(app, &[&start, &pause, &open, &settings, &quit])?;
 
     let icon = app
         .default_window_icon()
@@ -1503,18 +1505,30 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => {
+            "start" => {
+                let state = app.state::<Arc<AppState>>();
+                if !state.running.load(Ordering::SeqCst) {
+                    let _ = start_dictation(app.clone(), state, DictationMode::Toggle);
+                }
+            }
+            "pause" => {
+                let state = app.state::<Arc<AppState>>();
+                if state.running.load(Ordering::SeqCst) {
+                    let _ = stop_dictation(state);
+                }
+            }
+            "open" => {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
             }
-            "toggle" => {
-                let running = app.state::<Arc<AppState>>().running.load(Ordering::SeqCst);
-                if running {
-                    let _ = stop_dictation(app.state());
-                } else {
-                    let _ = start_dictation(app.clone(), app.state(), DictationMode::Toggle);
+            "settings" => {
+                // Emit an event so the frontend navigates to the Settings screen.
+                let _ = app.emit("tray://settings", ());
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
                 }
             }
             "quit" => app.exit(0),

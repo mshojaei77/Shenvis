@@ -20,10 +20,14 @@ OUT = ROOT / "docs" / "FEATURE_STATUS.md"
 # user feature # -> (title, [F-IDs], status)
 # status: IMPLEMENTED (verified working code this slice), SCAFFOLDED (real
 # trait/command/UI surface exists; full behaviour is a later TODO),
-# PLANNED (roadmap only).
+# PLANNED (roadmap only), REJECTED (the product contract forbids it, so it will
+# never be built — distinct from PLANNED, which promises it eventually).
 # NOTE: IDs were mapped semantically against the FEATURES.md descriptions.
 MAPPING: dict[int, tuple[str, list[str], str]] = {
-    1: ("Fully free tier", [], "PLANNED"),
+    # The unlimited free core is a shipped property, not a roadmap item: there is
+    # no quota, licence-key, account or entitlement code anywhere in the tree
+    # (BUSINESS_MODEL.md, ratified). Marking it PLANNED implied it was pending.
+    1: ("Fully free tier", [], "IMPLEMENTED"),
     2: ("Open source code", ["F-BASE-012", "F-BASE-013"], "IMPLEMENTED"),
     3: ("Completely local/offline processing", ["F-PRIV-198"], "IMPLEMENTED"),
     4: ("No cloud data transfer (privacy)", ["F-PRIV-198", "F-PRIV-259"], "IMPLEMENTED"),
@@ -57,11 +61,14 @@ MAPPING: dict[int, tuple[str, list[str], str]] = {
     32: ("Editing transcribed text before paste", ["F-INS-181", "F-UX-204"], "IMPLEMENTED"),
     33: ("Cloud sync of settings/dictionary", [], "PLANNED"),
     34: ("Team/shared dictionaries", [], "PLANNED"),
-    35: ("Subscription options", [], "PLANNED"),
-    36: ("One-time purchase", [], "PLANNED"),
-    37: ("Free forever casual use", [], "PLANNED"),
-    38: ("Unlimited words (paid)", [], "PLANNED"),
-    39: ("Word limit on free plan", [], "PLANNED"),
+    # 35-39: TODO 3 removed paid gating from the core. Subscriptions, purchases,
+    # a paid-unlimited tier and a free-plan word limit are not "planned" — the
+    # ratified business model forbids them, and 37 is already true.
+    35: ("Subscription options", [], "REJECTED"),
+    36: ("One-time purchase", [], "REJECTED"),
+    37: ("Free forever casual use", [], "IMPLEMENTED"),
+    38: ("Unlimited words (paid)", [], "REJECTED"),
+    39: ("Word limit on free plan", [], "REJECTED"),
     40: ("Remote desktop compatibility", ["F-INS-193"], "PLANNED"),
     41: ("Built-in audio recorder", ["F-AUD-067"], "SCAFFOLDED"),
     42: ("Export transcripts", ["F-UX-217", "F-UX-218", "F-UX-219", "F-UX-220"], "SCAFFOLDED"),
@@ -128,17 +135,19 @@ MAPPING: dict[int, tuple[str, list[str], str]] = {
     100: ("One-tool simplicity / advanced mode", ["F-UX-199", "F-UX-200"], "SCAFFOLDED"),
 }
 
+STATUSES = ("IMPLEMENTED", "SCAFFOLDED", "PLANNED", "REJECTED")
+
 # Features with deliberately empty F-ID lists and why (business model /
 # design decisions that contradict the local-only, no-account core).
 EMPTY_NOTES: dict[int, str] = {
-    1: "Business model decision, not a code feature.",
+    1: "Shipped property: no quota, licence-key or account code exists (BUSINESS_MODEL.md).",
     33: "Conflicts with the local-only, no-cloud core (ADR-0005); no F-ID exists.",
     34: "Conflicts with the local-only, no-account core; no F-ID exists.",
-    35: "Business model decision, not a code feature.",
-    36: "Business model decision, not a code feature.",
-    37: "Business model decision, not a code feature.",
-    38: "Business model decision, not a code feature.",
-    39: "Business model decision, not a code feature.",
+    35: "Rejected by the ratified business model: funding is donations, support, packaging, sponsorship.",
+    36: "Rejected: the core is free and unlimited; any paid offering must be a separate product.",
+    37: "Already true — the free core has no session, time or word cap.",
+    38: "Rejected: there is no paid-unlimited tier because the free core is unlimited.",
+    39: "Rejected: no word limit exists to gate.",
     78: "Conflicts with the local-only, no-cloud core (ADR-0005); no F-ID exists.",
 }
 
@@ -154,17 +163,27 @@ def main() -> int:
         return 1
     known = load_feature_ids()
     missing: list[str] = []
-    for num, (_title, ids, _status) in MAPPING.items():
+    bad_status: list[str] = []
+    for num, (_title, ids, status) in MAPPING.items():
+        if status not in STATUSES:
+            bad_status.append(f"#{num} -> {status}")
         for fid in ids:
             if fid not in known:
                 missing.append(f"#{num} -> {fid}")
+    if bad_status:
+        # A typo previously reached `counts[status] += 1` and died with a bare
+        # KeyError; fail with the offending row instead.
+        print("FATAL: unknown status values:", file=sys.stderr)
+        for b in bad_status:
+            print(f"  {b}", file=sys.stderr)
+        return 1
     if missing:
         print("FATAL: mappings reference unknown F-IDs:", file=sys.stderr)
         for m in missing:
             print(f"  {m}", file=sys.stderr)
         return 1
 
-    counts = {"IMPLEMENTED": 0, "SCAFFOLDED": 0, "PLANNED": 0}
+    counts = {"IMPLEMENTED": 0, "SCAFFOLDED": 0, "PLANNED": 0, "REJECTED": 0}
     lines: list[str] = [
         "# Shenvis — Feature Status Map",
         "",
@@ -178,6 +197,7 @@ def main() -> int:
         "- **SCAFFOLDED** — real trait/command/UI surface exists; engine, model or",
         "  full behaviour behind it is a later TODO",
         "- **PLANNED** — roadmap only (IDEA.md TODO exists)",
+        "- **REJECTED** — the product contract forbids it; it will not be built",
         "",
         "Generated by `scripts/gen_feature_status.py`; every F-ID referenced is",
         "cross-checked against `FEATURES.md` at generation time. F-IDs with no",
@@ -205,6 +225,7 @@ def main() -> int:
         f"| IMPLEMENTED | {counts['IMPLEMENTED']} |",
         f"| SCAFFOLDED | {counts['SCAFFOLDED']} |",
         f"| PLANNED | {counts['PLANNED']} |",
+        f"| REJECTED | {counts['REJECTED']} |",
         f"| **Total** | **{sum(counts.values())}** |",
         "",
         "Implemented features cover the audio pipeline, Persian text pipeline,",

@@ -1,0 +1,38 @@
+name: Model Licence Review
+description: Request review of an AI model's licence for inclusion in Shenvis
+title: "[Licence] "
+labels: ["licence", "model"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Shenvis only includes models with licences compatible with our GPL-3.0-or-later project licence.
+        Use this template to request a licence compatibility review for a model.
+  - type: input
+    id: model_name
+    attributes:
+      label: Model Name
+      description: Name and version of the model.
+    validations:
+      required: true
+  - type: input
+    id: model_url
+    attributes:
+      label: Model URL
+      description: Link to the model page (HuggingFace, GitHub, etc.).
+    validations:
+      required: true
+  - type: input
+    id: licence
+    attributes:
+      label: Licence
+      description: The licence under which the model is distributed.
+    validations:
+      required: true
+  - type: textarea
+    id: justification
+    attributes:
+      label: Justification
+      description: Why should this model be included? What capability does it add?
+    validations:
+      required: true

@@ -1,39 +1,109 @@
 # Shenvis Roadmap
 
-**Version 1.0. Status: ratified (TODO 25).**
+Shenvis follows [Semantic Versioning](https://semver.org/). Each milestone has clear entry criteria (what must be true before work begins) and exit criteria (what must be true to declare the milestone complete).
 
-Semver discipline (TODO 25 learning): a milestone ships only when its **entry and
-exit criteria** are met. Feature work is tracked by immutable `F-*` IDs
-(`docs/FEATURES.md`); each release notes the F-IDs it adds. Within a milestone, TODOs
-are implemented in numeric order; dependencies never jump ahead of their prerequisites.
+---
 
-A completed TODO is **deleted** from IDEA.md rather than annotated, so any TODO number
-still cited here is by definition open. Retired work is referenced by its F-ID.
+## 0.1 — Audio Foundation
 
-| Milestone | Entry criteria (start when) | Exit criteria (done when) | Primary F-IDs |
-|---|---|---|---|
-| **0.1 — Audio foundation** | Toolchain installed (TODO 11); Tauri scaffold builds (TODO 12); workspace crates exist (TODO 13) | Capture stream + ring buffer + downmix + resample + gain + device handling pass their acceptance tests; microphone test + recorder + fixtures + diagnostics work; memory bounded on 20-min capture; lint gates green (TODOs 12–27, 46–70) | F-BASE-012…, F-AUD-046… |
-| **0.2 — Persian local dictation** | 0.1 exit | Silero VAD segments speech; endpoint state machine passes transition tests; Shenava (non-commercial build) / Vosk / whisper.cpp adapters transcribe Persian fixtures; raw→normalised text pipeline passes golden tests (Yeh/Kaf, ZWNJ, whitespace); preview shows partial + final; quality-bar cells meet pass bars for the default engine | F-VAD-071…, F-ASR-091…, F-NLP-126… |
-| **0.3 — System-wide typing** | 0.2 exit | Tray with 5 actions; window-close keeps process alive; single-instance; push-to-talk + toggle + cancel + undo hotkeys with conflict errors; auto-start; overlay with 4 positions + multi-monitor; clipboard-first paste with restore; Windows/macOS/X11 adapters + Wayland copy-only fallback; secure-field policy; panic shortcut | F-DESKTOP-028…, F-INS-171… |
-| **0.4 — Daily-driver UX** | 0.3 exit | Themes + locale (RTL/LTR) + UI scale; searchable settings; per-app profiles; history CRUD + FTS5 search + retention + private-session; dictionaries + snippets + punctuation + formatting commands; exports (txt/md/json/SRT/VTT); model manager (download, checksum, uninstall, rollback, recommendation) | F-UI-041…, F-UX-199…, F-MODEL-239… |
-| **0.5 — Intelligence** | 0.4 exit | Local grammar/tone/correction via llama.cpp with constrained JSON + protected tokens + timeout fallback; code mode, math mode, translation mode; Piper/Coqui read-back + voice controls; diarisation interface; a11y hardening pass | F-AI-148…, F-TTS-230…, F-A11Y-224… |
-| **0.6 — Hands-free** | 0.5 exit | openWakeWord backend + Persian wake word + enrolment + false-trigger protection + privacy indicator; sleep/wake commands; no-speech timeout; barge-in; endpoint regression fixtures | F-WAKE-081… |
-| **0.7 — Ecosystem** | 0.6 exit | CLI subcommands; loopback HTTP API (default off); JSON-RPC plugin runner + manifest + permission prompts; WASI experiment; developer API docs; self-hosted encrypted sync plugin experiment; companion protocol design | F-PLUGIN-251…, F-CLI-256, F-API-257… |
-| **1.0 — Stable** | 0.7 exit | `pnpm release:gate` (TODO 286) passes on Windows, macOS, X11 Linux, and documented Wayland configurations: performance budgets met (`docs/PERFORMANCE_BUDGETS.md`), offline socket suite green (TODO 293), no-telemetry enforced, a11y checklist no-critical-failures (TODO 272), Persian quality bar met (`docs/PERSIAN_QUALITY_BAR.md`, per-stratum via TODO 290), upgrades + recovery + backups tested, signing/notarisation/packages + SBOM + checksums published, security policy live (TODO 281) | F-TEST-259…, F-REL-274… |
+**Scope:** Core audio capture, playback, and basic WAV file I/O.
 
-## Versioning policy
+### Entry Criteria
+- Tauri v2 project scaffolding compiles on Windows, macOS, and Linux.
+- Rust workspace with `shenvis-audio` crate exists.
+- CI matrix runs frontend and Rust checks on all three platforms.
 
-- `0.x`: any release may add features (new F-IDs) and change behaviour; breaking
-  changes are announced in release notes with migration guidance.
-- `1.0`: semver promise begins — feature IDs become stable contracts; new features
-  bump the minor version; nothing user-visible is removed without a major bump and a
-  deprecation window.
-- Release channels: stable / beta / nightly are selected by the user, never changed
-  automatically (TODO 280).
+### Exit Criteria
+- Microphone capture works via platform-native APIs (CoreAudio/WASAPI/PulseAudio).
+- WAV read/write round-trips without data loss.
+- Basic waveform visualization renders in the React frontend.
+- `cargo test --workspace` passes with ≥80% line coverage on `shenvis-audio`.
 
-## How milestones are tracked
+---
 
-- TODO state lives in the repo issues + `docs/FEATURES.md` (regenerated from IDEA.md).
-- Each milestone's exit is verified by its "Expected visible result" acceptance tests
-  — a milestone with an unrun acceptance check is not done (definition of done,
-  IDEA.md).
+## 0.2 — Persian Dictation
+
+**Scope:** Offline Persian speech-to-text using an open-weight ASR model.
+
+### Entry Criteria
+- Milestone 0.1 exit criteria met.
+- ASR model selected with GPL-compatible licence.
+- `shenvis-asr` crate integrated with ONNX Runtime.
+
+### Exit Criteria
+- Real-time Persian transcription with <500ms latency for 30s utterances.
+- Word error rate ≤15% on a curated Persian test set.
+- Transcription results display in the UI with confidence scores.
+- Model files are bundled or downloadable at first launch.
+
+---
+
+## 0.3 — Global Paste
+
+**Scope:** System-wide hotkey triggers transcription and pastes result into any focused application.
+
+### Entry Criteria
+- Milestone 0.2 exit criteria met.
+- `shenvis-platform` crate handles global hotkeys and clipboard access.
+- Accessibility permissions documented for each OS.
+
+### Exit Criteria
+- Configurable global hotkey works on Windows, macOS, and Linux.
+- Transcribed text is pasted into the previously focused application within 1s.
+- Hotkey conflicts are detected and reported to the user.
+- Tray icon provides status feedback (idle/recording/processing).
+
+---
+
+## 0.4 — Model Manager
+
+**Scope:** Download, update, switch, and verify ASR models from within the app.
+
+### Entry Criteria
+- Milestone 0.3 exit criteria met.
+- Model registry API designed with licence metadata.
+- Secure download with checksum verification implemented.
+
+### Exit Criteria
+- Users can browse available models with licence badges.
+- Models download with progress indication and resume support.
+- SHA-256 integrity check runs before model activation.
+- Multiple models can be installed and switched without restart.
+- Licence compatibility is enforced (incompatible models blocked).
+
+---
+
+## 0.5 — Accessibility
+
+**Scope:** Full keyboard navigation, screen reader support, and high-contrast theme.
+
+### Entry Criteria
+- Milestone 0.4 exit criteria met.
+- Accessibility audit completed against WCAG 2.1 AA.
+- Screen reader testing environment configured (NVDA/VoiceOver/Orca).
+
+### Exit Criteria
+- All interactive elements reachable via keyboard Tab/Shift+Tab.
+- Screen reader announces all UI states and transcription results.
+- High-contrast theme passes WCAG AAA contrast ratios.
+- Reduced-motion preference respected throughout the app.
+- Accessibility test suite runs in CI.
+
+---
+
+## 1.0 — Stable Release
+
+**Scope:** Production-ready release with documentation, packaging, and distribution.
+
+### Entry Criteria
+- All milestones 0.1–0.5 exit criteria met.
+- No known P0 or P1 bugs.
+- Security audit completed (`cargo deny check` and `pnpm audit` clean).
+
+### Exit Criteria
+- Signed installers published for Windows (.msi), macOS (.dmg), and Linux (.deb/.AppImage).
+- User documentation covers installation, configuration, and troubleshooting.
+- Contributor guide documents build setup, testing, and PR workflow.
+- CHANGELOG.md follows Keep a Changelog format.
+- Performance benchmarks meet targets defined in 0.2 exit criteria.
+- At least two external users have validated the release candidate.

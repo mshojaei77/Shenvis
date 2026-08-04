@@ -1,0 +1,37 @@
+name: Persian Transcription Error
+description: Report an incorrect Persian/Farsi transcription output
+title: "[Transcription] "
+labels: ["transcription", "persian"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help us improve Persian speech recognition by reporting transcription errors.
+  - type: textarea
+    id: expected_text
+    attributes:
+      label: Expected Transcription
+      description: The correct Persian text that should have been produced.
+    validations:
+      required: true
+  - type: textarea
+    id: actual_text
+    attributes:
+      label: Actual Transcription
+      description: The incorrect text that was produced.
+    validations:
+      required: true
+  - type: textarea
+    id: audio_context
+    attributes:
+      label: Audio Context
+      description: Describe the audio (speaker gender, accent, background noise, duration).
+    validations:
+      required: false
+  - type: input
+    id: model_version
+    attributes:
+      label: Model Version
+      description: ASR model version used (check Settings > About).
+    validations:
+      required: true

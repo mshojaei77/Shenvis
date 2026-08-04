@@ -1,0 +1,43 @@
+name: Performance Regression
+description: Report a performance regression in Shenvis
+title: "[Perf] "
+labels: ["performance"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please provide measurable data to help us diagnose the regression.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What operation or workflow became slower?
+    validations:
+      required: true
+  - type: textarea
+    id: metrics
+    attributes:
+      label: Metrics
+      description: Before/after measurements (latency, memory, CPU usage).
+      placeholder: |
+        Before: transcription took ~2s for 30s audio
+        After: transcription takes ~8s for 30s audio
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shenvis version where regression was observed.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
