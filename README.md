@@ -10,11 +10,11 @@ via ONNX Runtime; the app never phones home.
 > Not ready for production use.
 
 ## Screenshots
+<img width="430" height="375" alt="image" src="https://github.com/user-attachments/assets/1659bdf2-99db-4bd8-839a-a487f9f9656e" />
+<img width="430" height="375" alt="image" src="https://github.com/user-attachments/assets/82f7fccf-5086-4c00-a47e-7b7087cec1f6" />
+<img width="430" height="375" alt="image" src="https://github.com/user-attachments/assets/50aa472f-de8e-4ee2-91bd-d2cc63b09c88" />
+<img width="430" height="400" alt="image" src="https://github.com/user-attachments/assets/a6d8cb06-f706-4943-9be0-b4416723f211" />
 
-The desktop UI is still changing during the 0.2 alpha, so release screenshots are
-maintained with release notes rather than committed as unstable product assets.
-The current screens are Dictation, History, Models, Settings, and Diagnostics;
-run `pnpm tauri dev` to preview them locally.
 
 ## Privacy contract
 
