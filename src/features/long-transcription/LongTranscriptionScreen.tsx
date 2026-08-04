@@ -1,0 +1,307 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ShenvisStrings } from "../../i18n/strings";
+import { useShenvisEvents } from "../../lib/events";
+import { startLongTranscription, stopDictation } from "../../lib/ipc";
+import type { DeviceLevelPayload } from "../../lib/types";
+
+interface LongTranscriptionScreenProps {
+  strings: ShenvisStrings;
+}
+
+interface Segment {
+  text: string;
+  timestamp: number;
+}
+
+type SessionStatus = "idle" | "listening" | "finishing" | "paused";
+
+function formatDuration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remaining = seconds % 60;
+  return [hours, minutes, remaining].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+function safeFileName(value: string): string {
+  const cleaned = value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
+  return cleaned === "" ? "shenvis-transcription" : cleaned.slice(0, 80);
+}
+
+function downloadText(fileName: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export default function LongTranscriptionScreen({ strings: t }: LongTranscriptionScreenProps) {
+  const [status, setStatus] = useState<SessionStatus>("idle");
+  const [active, setActive] = useState(false);
+  const [title, setTitle] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [partial, setPartial] = useState("");
+  const [segments, setSegments] = useState<Segment[]>([]);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [deviceLevel, setDeviceLevel] = useState<DeviceLevelPayload | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const activeRef = useRef(false);
+
+  useEffect(() => {
+    if (!activeRef.current || startedAt === null) {
+      return;
+    }
+    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt, status]);
+
+  useShenvisEvents(
+    useCallback((event) => {
+      if (event.type === "state") {
+        if (event.payload.state === "listening" && activeRef.current) {
+          setStatus("listening");
+        } else if (event.payload.state === "idle" && activeRef.current) {
+          activeRef.current = false;
+          setActive(false);
+          setStatus("paused");
+          setPartial("");
+          setDeviceLevel(null);
+        }
+        return;
+      }
+
+      if (!activeRef.current) {
+        return;
+      }
+
+      if (event.type === "partial") {
+        setPartial(event.payload.text);
+      } else if (event.type === "final") {
+        const text = event.payload.normalizedText.trim();
+        if (text !== "") {
+          setTranscript((current) => (current.trim() === "" ? text : `${current.trim()}\n\n${text}`));
+          setSegments((current) => [...current, { text, timestamp: event.payload.timestamp }]);
+        }
+        setPartial("");
+      } else if (event.type === "error") {
+        setError(event.payload.message);
+      } else if (event.type === "device") {
+        setDeviceLevel(event.payload);
+      }
+    }, []),
+  );
+
+  async function handleStart() {
+    setError(null);
+    activeRef.current = true;
+    setActive(true);
+    setStatus("listening");
+    if (startedAt === null) {
+      setStartedAt(Date.now());
+    }
+    try {
+      await startLongTranscription();
+    } catch {
+      activeRef.current = false;
+      setActive(false);
+      setStatus("paused");
+      setError(t.longStartFailed);
+    }
+  }
+
+  async function handlePause() {
+    if (!activeRef.current) return;
+    setStatus("finishing");
+    try {
+      await stopDictation();
+    } catch {
+      activeRef.current = false;
+      setActive(false);
+      setStatus("paused");
+    }
+  }
+
+  function handleNewSession() {
+    if (activeRef.current) return;
+    setTitle("");
+    setTranscript("");
+    setPartial("");
+    setSegments([]);
+    setStartedAt(null);
+    setElapsed(0);
+    setDeviceLevel(null);
+    setError(null);
+    setNotice(null);
+    setStatus("idle");
+  }
+
+  async function handleCopy() {
+    if (transcript.trim() === "") return;
+    try {
+      await navigator.clipboard.writeText(transcript);
+      setNotice(t.longCopyDone);
+    } catch {
+      const fallback = document.createElement("textarea");
+      fallback.value = transcript;
+      fallback.setAttribute("readonly", "true");
+      fallback.style.position = "fixed";
+      fallback.style.opacity = "0";
+      document.body.appendChild(fallback);
+      fallback.select();
+      const copied = document.execCommand("copy");
+      fallback.remove();
+      setNotice(copied ? t.longCopyDone : t.longCopy);
+    }
+  }
+
+  function handleExport(extension: "txt" | "md") {
+    if (transcript.trim() === "") return;
+    const name = safeFileName(title);
+    const content = extension === "md"
+      ? `# ${title.trim() || t.longTitle}\n\n${transcript.trim()}\n`
+      : `${title.trim() === "" ? "" : `${title.trim()}\n\n`}${transcript.trim()}\n`;
+    downloadText(`${name}.${extension}`, content, extension === "md" ? "text/markdown" : "text/plain");
+    setNotice(t.longExported);
+  }
+
+  const running = active;
+  const hasText = transcript.trim() !== "";
+  const rms = deviceLevel?.rms ?? 0;
+  const levelDb = rms > 0 ? Math.max(-60, 20 * Math.log10(rms)) : -60;
+  const levelPct = Math.min(100, Math.max(0, ((levelDb + 60) / 60) * 100));
+  const vadPct = Math.min(100, Math.max(0, (deviceLevel?.vadProb ?? 0) * 100));
+  const statusLabel = status === "listening"
+    ? t.longListening
+    : status === "finishing"
+      ? t.longFinishing
+      : status === "paused"
+        ? t.longPaused
+        : t.longStart;
+
+  return (
+    <div className="long-screen">
+      <div className="screen-header long-screen-header">
+        <div>
+          <h1 className="screen-title">{t.longTitle}</h1>
+          <p className="long-description">{t.longDescription}</p>
+        </div>
+        <span className={`long-status long-status-${status}`} role="status">
+          <span className="long-status-dot" aria-hidden="true" />
+          {statusLabel}
+        </span>
+      </div>
+
+      <div className="long-toolbar card">
+        <div className="long-stats">
+          <div>
+            <span className="long-stat-label">{t.longDuration}</span>
+            <strong dir="ltr">{formatDuration(elapsed)}</strong>
+          </div>
+          <div>
+            <span className="long-stat-label">{t.longSegments}</span>
+            <strong dir="ltr">{segments.length}</strong>
+          </div>
+        </div>
+        <div className="long-signal" aria-label={t.inputLevel}>
+          <div className="long-signal-topline">
+            <span>{t.inputLevel}</span>
+            <span dir="ltr">{Math.round(vadPct)}% VAD</span>
+          </div>
+          <div
+            className="long-signal-track"
+            role="meter"
+            aria-label={t.inputLevel}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(levelPct)}
+          >
+            <div className="long-signal-fill" style={{ width: `${levelPct}%` }} />
+          </div>
+        </div>
+        <div className="long-controls">
+          {!running ? (
+            <button type="button" className="btn btn-primary" onClick={handleStart}>
+              {status === "paused" ? t.longResume : t.longStart}
+            </button>
+          ) : (
+            <button type="button" className="btn" onClick={() => void handlePause()} disabled={status === "finishing"}>
+              {t.longPause}
+            </button>
+          )}
+          {running && (
+            <button type="button" className="btn btn-danger" onClick={() => void handlePause()} disabled={status === "finishing"}>
+              {t.longStop}
+            </button>
+          )}
+          {!running && hasText && (
+            <button type="button" className="btn btn-ghost" onClick={handleNewSession}>
+              {t.longNew}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error !== null && <div className="banner banner-warning long-error" role="alert">{error}</div>}
+
+      <div className="long-workspace">
+        <section className="card long-transcript-card" aria-labelledby="long-transcript-heading">
+          <div className="long-card-header">
+            <div>
+              <span className="long-card-kicker">{t.longFinal}</span>
+              <h2 id="long-transcript-heading" className="card-title">{title.trim() || t.longTitle}</h2>
+            </div>
+            {partial !== "" && <span className="long-live-badge">{t.longLive}</span>}
+          </div>
+          {partial !== "" && (
+            <div className="long-partial" aria-live="polite" dir="auto">
+              {partial}
+            </div>
+          )}
+          <textarea
+            className="long-transcript-editor"
+            value={transcript}
+            onChange={(event) => setTranscript(event.currentTarget.value)}
+            placeholder={t.longEmpty}
+            aria-label={t.longFinal}
+            dir="auto"
+          />
+        </section>
+
+        <aside className="long-sidebar">
+          <div className="card long-session-card">
+            <label className="field-label" htmlFor="long-session-title">{t.longTitle}</label>
+            <input
+              id="long-session-title"
+              className="input"
+              value={title}
+              onChange={(event) => setTitle(event.currentTarget.value)}
+              placeholder={t.longTitlePlaceholder}
+            />
+            <div className="long-export-actions">
+              <button type="button" className="btn" disabled={!hasText} onClick={() => handleExport("txt")}>
+                {t.longExportText}
+              </button>
+              <button type="button" className="btn" disabled={!hasText} onClick={() => handleExport("md")}>
+                {t.longExportMarkdown}
+              </button>
+              <button type="button" className="btn btn-ghost" disabled={!hasText} onClick={() => void handleCopy()}>
+                {t.longCopy}
+              </button>
+            </div>
+          </div>
+          <p className="long-privacy-note">{t.longPrivacy}</p>
+        </aside>
+      </div>
+
+      {notice !== null && <div className="toast" role="status">{notice}</div>}
+    </div>
+  );
+}

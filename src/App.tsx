@@ -7,6 +7,7 @@ import SettingsScreen from "./features/settings/SettingsScreen";
 import HistoryScreen from "./features/history/HistoryScreen";
 import ModelsScreen from "./features/models/ModelsScreen";
 import DiagnosticsScreen from "./features/diagnostics/DiagnosticsScreen";
+import LongTranscriptionScreen from "./features/long-transcription/LongTranscriptionScreen";
 import Onboarding from "./features/onboarding/Onboarding";
 import "./App.css";
 
@@ -28,7 +29,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   pausePreset: "balanced",
 };
 
-type TabId = "dictation" | "settings" | "history" | "models" | "diagnostics";
+type TabId = "dictation" | "long-transcription" | "settings" | "history" | "models" | "diagnostics";
 
 function App() {
   const [activeTab, setActiveTab] = useState<TabId>("dictation");
@@ -74,6 +75,7 @@ function App() {
 
   const tabs: ReadonlyArray<{ id: TabId; label: string }> = [
     { id: "dictation", label: strings.tabDictation },
+    { id: "long-transcription", label: strings.tabLongTranscription },
     { id: "settings", label: strings.tabSettings },
     { id: "history", label: strings.tabHistory },
     { id: "models", label: strings.tabModels },
@@ -107,6 +109,9 @@ function App() {
         )}
         <div className={`screen ${activeTab === "dictation" ? "screen-active" : ""}`}>
           <DictationScreen strings={strings} />
+        </div>
+        <div className={`screen ${activeTab === "long-transcription" ? "screen-active" : ""}`}>
+          <LongTranscriptionScreen strings={strings} />
         </div>
         <div className={`screen ${activeTab === "settings" ? "screen-active" : ""}`}>
           <SettingsScreen settings={resolved} onSaved={handleSettingsSaved} strings={strings} />

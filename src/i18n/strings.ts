@@ -10,6 +10,7 @@ export interface ShenvisStrings {
   tabHistory: string;
   tabModels: string;
   tabDiagnostics: string;
+  tabLongTranscription: string;
   // States
   stateIdle: string;
   stateListening: string;
@@ -32,6 +33,30 @@ export interface ShenvisStrings {
   inputLevel: string;
   speechDetected: string;
   waitingForSpeech: string;
+  // Long transcription
+  longTitle: string;
+  longDescription: string;
+  longStart: string;
+  longPause: string;
+  longResume: string;
+  longStop: string;
+  longNew: string;
+  longExportText: string;
+  longExportMarkdown: string;
+  longCopy: string;
+  longTitlePlaceholder: string;
+  longEmpty: string;
+  longListening: string;
+  longPaused: string;
+  longFinishing: string;
+  longDuration: string;
+  longSegments: string;
+  longPrivacy: string;
+  longCopyDone: string;
+  longExported: string;
+  longStartFailed: string;
+  longLive: string;
+  longFinal: string;
   // Onboarding
   dismiss: string;
   privacyCardTitle: string;
@@ -199,6 +224,7 @@ export const fa: ShenvisStrings = {
   tabHistory: "تاریخچه",
   tabModels: "مدل‌ها",
   tabDiagnostics: "عیب‌یابی",
+  tabLongTranscription: "رونویسی طولانی",
   stateIdle: "آماده",
   stateListening: "در حال گوش دادن",
   stateProcessing: "در حال پردازش",
@@ -219,6 +245,29 @@ export const fa: ShenvisStrings = {
   inputLevel: "سطح ورودی صدا",
   speechDetected: "گفتار شناسایی شد",
   waitingForSpeech: "در انتظار گفتار",
+  longTitle: "رونویسی طولانی",
+  longDescription: "برای جلسه، ویزیت یا گفت‌وگوی طولانی ضبط و رونویسی کنید؛ متن در همین دستگاه پردازش می‌شود.",
+  longStart: "شروع رونویسی",
+  longPause: "مکث",
+  longResume: "ادامه",
+  longStop: "پایان جلسه",
+  longNew: "جلسه جدید",
+  longExportText: "خروجی متن",
+  longExportMarkdown: "خروجی Markdown",
+  longCopy: "کپی متن",
+  longTitlePlaceholder: "عنوان جلسه (اختیاری)",
+  longEmpty: "با شروع صحبت، متن جلسه اینجا ظاهر می‌شود.",
+  longListening: "در حال گوش دادن",
+  longPaused: "مکث شده",
+  longFinishing: "در حال نهایی‌سازی",
+  longDuration: "مدت",
+  longSegments: "بخش",
+  longPrivacy: "رونویسی کاملاً آفلاین است و چیزی از دستگاه خارج نمی‌شود.",
+  longCopyDone: "متن کپی شد",
+  longExported: "فایل خروجی آماده شد",
+  longStartFailed: "شروع رونویسی ناموفق بود",
+  longLive: "متن زنده",
+  longFinal: "متن ثبت‌شده",
   dismiss: "رد کردن",
   privacyCardTitle: "حریم خصوصی آفلاین",
   privacyCardBody: "همه پردازش صدا روی همین دستگاه انجام می‌شود؛ هیچ صدایی به اینترنت ارسال نمی‌شود.",
@@ -376,6 +425,7 @@ export const en: ShenvisStrings = {
   tabHistory: "History",
   tabModels: "Models",
   tabDiagnostics: "Diagnostics",
+  tabLongTranscription: "Long transcription",
   stateIdle: "Idle",
   stateListening: "Listening",
   stateProcessing: "Processing",
@@ -396,6 +446,29 @@ export const en: ShenvisStrings = {
   inputLevel: "Input level",
   speechDetected: "Speech detected",
   waitingForSpeech: "Waiting for speech",
+  longTitle: "Long transcription",
+  longDescription: "Capture a meeting, consultation, or extended conversation with offline transcription on this device.",
+  longStart: "Start transcription",
+  longPause: "Pause",
+  longResume: "Resume",
+  longStop: "Finish session",
+  longNew: "New session",
+  longExportText: "Export text",
+  longExportMarkdown: "Export Markdown",
+  longCopy: "Copy text",
+  longTitlePlaceholder: "Session title (optional)",
+  longEmpty: "Your session transcript will appear here as you speak.",
+  longListening: "Listening",
+  longPaused: "Paused",
+  longFinishing: "Finishing",
+  longDuration: "Duration",
+  longSegments: "Segments",
+  longPrivacy: "Transcription stays offline; nothing leaves this device.",
+  longCopyDone: "Text copied",
+  longExported: "Export file ready",
+  longStartFailed: "Could not start transcription",
+  longLive: "Live text",
+  longFinal: "Captured text",
   dismiss: "Dismiss",
   privacyCardTitle: "Offline privacy",
   privacyCardBody: "All speech processing happens on this device; nothing is ever sent to the internet.",

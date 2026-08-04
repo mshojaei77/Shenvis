@@ -36,6 +36,10 @@ export function startDictation(mode: DictationMode): Promise<void> {
   return guarded<void>(() => invoke<void>("start_dictation", { mode }), undefined);
 }
 
+export function startLongTranscription(): Promise<void> {
+  return guarded<void>(() => invoke<void>("start_long_transcription"), undefined);
+}
+
 export function stopDictation(): Promise<void> {
   return guarded<void>(() => invoke<void>("stop_dictation"), undefined);
 }

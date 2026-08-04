@@ -155,7 +155,12 @@ fn rms_of(frames: &[f32]) -> f32 {
 // endpoint -> ASR engine -> NLP -> clipboard-first insert -> history)
 // ---------------------------------------------------------------------------
 
-fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMode) {
+fn run_dictation_worker(
+    app: AppHandle,
+    state: Arc<AppState>,
+    mode: DictationMode,
+    long_session: bool,
+) {
     // Take the engine out of managed state (it is returned before we exit).
     // If the slot is empty, try discovery once so a model installed while the
     // app was running is picked up without a restart.
@@ -310,26 +315,34 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     let mut buf = vec![0.0f32; 4096];
     // Stabilise partial hypotheses so only the uncertain suffix changes
     // (TODO 110): the confirmed prefix is never rewritten once shown.
-    let mut partial_stabilizer = shenvis_asr::partial_stabilize::PartialStabilizer::new();
     // The VAD consumes fixed 512-sample (32 ms) frames at 16 kHz, so resampled
     // audio is accumulated here rather than fed in resampler-sized blocks.
     let mut vad_pending: Vec<f32> = Vec::with_capacity(FRAME_SAMPLES * 2);
     let mut gate = SpeechGate::default();
-    let mut last_vad_prob = 0.0f32;
     // Pre-roll sits after resampling and before the VAD/endpoint decision, so
     // the audio that precedes detected onset can be prepended once speech is
     // accepted (TODO 57). Without it the first phoneme is clipped.
-    let mut pre_roll = PreRoll::from_ms(endpoint_config.pre_roll_ms);
-    let mut speech_started = false;
     // Everything handed to the engine, counted so the engine's fixed-input cap
     // applies to pre-roll + speech, not to speech alone.
-    let mut fed_samples: usize = 0;
     let max_fed_samples = engine
         .max_utterance_ms()
         .map(|ms| (ms as usize) * 16_000 / 1000);
 
-    // Consume from the ring; resample; VAD; endpoint; feed engine.
-    'listen: loop {
+    // Consume from the ring; resample; VAD; endpoint; feed engine. In a long
+    // session the capture stream stays alive while the bounded ASR utterance
+    // state rotates after each endpoint.
+    'session: loop {
+        vad.reset();
+        gate.reset();
+        endpoint.reset();
+        let mut last_vad_prob = 0.0f32;
+        let mut pre_roll = PreRoll::from_ms(endpoint_config.pre_roll_ms);
+        let mut speech_started = false;
+        let mut fed_samples: usize = 0;
+        let mut partial_stabilizer = shenvis_asr::partial_stabilize::PartialStabilizer::new();
+        let mut endpointed = false;
+
+        'listen: loop {
         if state.cancel_requested.load(Ordering::SeqCst)
             || state.stop_requested.load(Ordering::SeqCst)
         {
@@ -472,7 +485,6 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
                 pre_roll.push(&resampled);
             }
             vad_pending.extend_from_slice(&resampled);
-            let mut endpointed = false;
             while vad_pending.len() >= FRAME_SAMPLES {
                 let frame: Vec<f32> = vad_pending.drain(..FRAME_SAMPLES).collect();
                 let t0 = Instant::now();
@@ -563,15 +575,50 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             }
         }
         std::thread::sleep(Duration::from_millis(5));
-    }
+        }
 
-    // Finalise: commit unless cancelled.
-    let should_commit = !state.cancel_requested.load(Ordering::SeqCst);
-    let final_text = if should_commit {
-        engine.final_result().ok()
-    } else {
-        None
-    };
+        // Finalise one completed utterance. In long-session mode this is a
+        // segment and the capture stream remains open for the next one.
+        let should_commit = !state.cancel_requested.load(Ordering::SeqCst);
+        let final_text = if should_commit {
+            engine.final_result().ok()
+        } else {
+            None
+        };
+
+        if let Some(raw_text) = final_text {
+            emit_transcript(
+                &app,
+                &state,
+                raw_text,
+                mode,
+                &engine_name,
+                !long_session,
+            );
+        }
+
+        // Only a clean VAD endpoint can rotate to another segment. Capture
+        // failures, explicit stop, and cancellation all leave the session.
+        if !long_session
+            || !endpointed
+            || state.stop_requested.load(Ordering::SeqCst)
+            || state.cancel_requested.load(Ordering::SeqCst)
+        {
+            break 'session;
+        }
+
+        if let Err(e) = engine.start() {
+            let _ = app.emit(
+                EVENT_ERROR,
+                ErrorPayload {
+                    code: "engine.restart".into(),
+                    message: e.to_string(),
+                },
+            );
+            break 'session;
+        }
+        let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: String::new() });
+    }
     engine.stop();
     // Return the engine to managed state so the next dictation can reuse it.
     {
@@ -579,50 +626,70 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
         *guard = Some(engine);
     }
 
-    if let Some(raw_text) = final_text {
+    drop(stream);
+    finish_session(&state, &app);
+}
+
+/// Process one completed ASR segment and publish it to the UI/history.
+///
+/// Long sessions deliberately skip clipboard insertion: the transcript is an
+/// artifact the user reviews and exports, not text that should appear in the
+/// currently focused application after every pause.
+fn emit_transcript(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    raw_text: String,
+    mode: DictationMode,
+    engine_name: &str,
+    insert_into_target: bool,
+) {
+    if raw_text.trim().is_empty() {
+        return;
+    }
+
+    if insert_into_target {
         let _ = app.emit(
             EVENT_STATE_CHANGED,
             StateChangedPayload {
                 state: DictationState::Processing,
                 mode,
-                engine_name: engine_name.clone(),
+                engine_name: engine_name.to_string(),
             },
         );
-
-        let settings = state.settings.read().unwrap().clone();
-        let pipeline = TextPipeline::from_settings(&settings);
-        let raw = RawTranscript::new(0, raw_text.as_str(), unix_now());
-        let processed = pipeline.process(&raw);
-
-        // Clipboard-first insert into the focused app.
-        let inserted = match ClipboardFirstInserter::new() {
-            Ok(mut inserter) => inserter.insert_text(&processed.normalized_text).is_ok(),
-            Err(_) => false,
-        };
-        if inserted {
-            *state.last_inserted.lock().unwrap() = Some(processed.normalized_text.clone());
-        }
-
-        // Persist to history (raw_text is immutable in the store).
-        let mut history = state.history.lock().unwrap();
-        let _ = history.insert(&processed.raw_text, &processed.normalized_text, inserted);
-        let count = history.count().unwrap_or(0);
-        drop(history);
-
-        let _ = app.emit(
-            EVENT_FINAL,
-            FinalPayload {
-                raw_text: processed.raw_text,
-                normalized_text: processed.normalized_text,
-                inserted,
-                timestamp: unix_now(),
-            },
-        );
-        let _ = app.emit(EVENT_HISTORY_CHANGED, HistoryChangedPayload { count });
     }
 
-    drop(stream);
-    finish_session(&state, &app);
+    let settings = state.settings.read().unwrap().clone();
+    let pipeline = TextPipeline::from_settings(&settings);
+    let raw = RawTranscript::new(0, raw_text.as_str(), unix_now());
+    let processed = pipeline.process(&raw);
+
+    let inserted = if insert_into_target {
+        match ClipboardFirstInserter::new() {
+            Ok(mut inserter) => inserter.insert_text(&processed.normalized_text).is_ok(),
+            Err(_) => false,
+        }
+    } else {
+        false
+    };
+    if inserted {
+        *state.last_inserted.lock().unwrap() = Some(processed.normalized_text.clone());
+    }
+
+    let mut history = state.history.lock().unwrap();
+    let _ = history.insert(&processed.raw_text, &processed.normalized_text, inserted);
+    let count = history.count().unwrap_or(0);
+    drop(history);
+
+    let _ = app.emit(
+        EVENT_FINAL,
+        FinalPayload {
+            raw_text: processed.raw_text,
+            normalized_text: processed.normalized_text,
+            inserted,
+            timestamp: unix_now(),
+        },
+    );
+    let _ = app.emit(EVENT_HISTORY_CHANGED, HistoryChangedPayload { count });
 }
 
 fn finish_session(state: &Arc<AppState>, app: &AppHandle) {
@@ -657,7 +724,24 @@ fn start_dictation(
     state.stop_requested.store(false, Ordering::SeqCst);
     state.cancel_requested.store(false, Ordering::SeqCst);
     let state = state.inner().clone();
-    std::thread::spawn(move || run_dictation_worker(app, state, mode));
+    std::thread::spawn(move || run_dictation_worker(app, state, mode, false));
+    Ok(())
+}
+
+/// Start a continuous transcription session. Capture stays open across VAD
+/// segments and completed segments are emitted without clipboard insertion.
+#[tauri::command]
+fn start_long_transcription(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    if state.running.swap(true, Ordering::SeqCst) {
+        return Err("dictation already running".into());
+    }
+    state.stop_requested.store(false, Ordering::SeqCst);
+    state.cancel_requested.store(false, Ordering::SeqCst);
+    let state = state.inner().clone();
+    std::thread::spawn(move || run_dictation_worker(app, state, DictationMode::Toggle, true));
     Ok(())
 }
 
@@ -1504,6 +1588,7 @@ pub fn run() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             start_dictation,
+            start_long_transcription,
             stop_dictation,
             cancel_dictation,
             undo_last_dictation,
