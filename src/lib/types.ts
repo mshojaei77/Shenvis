@@ -178,6 +178,7 @@ export interface FinalTranscriptPayload {
   normalizedText: string;
   inserted: boolean;
   timestamp: number;
+  speaker?: string | null;
 }
 
 export interface ShenvisErrorPayload {

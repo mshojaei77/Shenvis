@@ -60,6 +60,8 @@ pub struct FinalPayload {
     pub normalized_text: String,
     pub inserted: bool,
     pub timestamp: u64,
+    /// Stable online diarization label for long-session utterances.
+    pub speaker: Option<String>,
 }
 
 /// `error` payload.
@@ -106,6 +108,7 @@ mod tests {
             normalized_text: "سلام.".into(),
             inserted: true,
             timestamp: 1_700_000_000,
+            speaker: None,
         };
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains("\"rawText\""));

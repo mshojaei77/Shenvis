@@ -62,7 +62,7 @@ feature — noted in the table.
 | 41 | Built-in audio recorder | F-AUD-067 | SCAFFOLDED |
 | 42 | Export transcripts | F-UX-217, F-UX-218, F-UX-219, F-UX-220 | SCAFFOLDED |
 | 43 | Timestamped transcripts | F-UX-221 | SCAFFOLDED |
-| 44 | Speaker diarization (multiple voices) | F-UX-222 | PLANNED |
+| 44 | Speaker diarization (multiple voices) | F-UX-222 | SCAFFOLDED |
 | 45 | Noise cancellation | F-AUD-059 | PLANNED |
 | 46 | Accent handling | F-ASR-122 | PLANNED |
 | 47 | Medical/technical vocabulary packs | F-NLP-157, F-NLP-159 | PLANNED |

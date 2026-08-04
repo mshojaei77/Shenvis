@@ -395,6 +395,12 @@ button:disabled {
   margin: 2px 0 0;
 }
 
+.long-speaker-hint {
+  margin: -4px 0 14px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
 .long-live-badge {
   display: inline-flex;
   align-items: center;

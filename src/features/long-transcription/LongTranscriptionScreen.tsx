@@ -11,6 +11,7 @@ interface LongTranscriptionScreenProps {
 interface Segment {
   text: string;
   timestamp: number;
+  speaker: string | null;
 }
 
 type SessionStatus = "idle" | "listening" | "finishing" | "paused" | "finished";
@@ -31,6 +32,10 @@ function timestampToMilliseconds(timestamp: number): number {
 function safeFileName(value: string): string {
   const cleaned = value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
   return cleaned === "" ? "shenvis-transcription" : cleaned.slice(0, 80);
+}
+
+function formatSegment(segment: Segment): string {
+  return segment.speaker === null ? segment.text : `${segment.speaker}: ${segment.text}`;
 }
 
 function downloadText(fileName: string, content: string, mimeType: string): void {
@@ -96,8 +101,14 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
       } else if (event.type === "final") {
         const text = event.payload.normalizedText.trim();
         if (text !== "") {
-          setTranscript((current) => (current.trim() === "" ? text : `${current.trim()}\n\n${text}`));
-          setSegments((current) => [...current, { text, timestamp: event.payload.timestamp }]);
+          const segment = {
+            text,
+            timestamp: event.payload.timestamp,
+            speaker: event.payload.speaker ?? null,
+          };
+          const dialogText = formatSegment(segment);
+          setTranscript((current) => (current.trim() === "" ? dialogText : `${current.trim()}\n\n${dialogText}`));
+          setSegments((current) => [...current, segment]);
         }
         setPartial("");
       } else if (event.type === "error") {
@@ -179,7 +190,7 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
   function handleExport(extension: "txt" | "md") {
     if (transcript.trim() === "") return;
     const name = safeFileName(title);
-    const segmentTranscript = segments.map((segment) => segment.text).join("\n\n");
+    const segmentTranscript = segments.map(formatSegment).join("\n\n");
     const canUseTimestamps = extension === "md"
       && segments.length > 0
       && segmentTranscript.trim() === transcript.trim();
@@ -190,7 +201,8 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
             0,
             Math.round((timestampToMilliseconds(segment.timestamp) - sessionStart) / 1000),
           );
-          return `**${formatDuration(offset)}**\n\n${segment.text}`;
+          const speaker = segment.speaker === null ? "" : ` · ${segment.speaker}`;
+          return `**${formatDuration(offset)}${speaker}**\n\n${segment.text}`;
         }).join("\n\n")
       : transcript.trim();
     const content = extension === "md"
@@ -290,6 +302,7 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
             </div>
             {partial !== "" && <span className="long-live-badge">{t.longLive}</span>}
           </div>
+          <p className="long-speaker-hint">{t.longSpeakerHint}</p>
           {partial !== "" && (
             <div className="long-partial" aria-live="polite" dir="auto">
               {partial}

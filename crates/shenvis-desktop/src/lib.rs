@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub mod engine_discovery;
 pub mod mic_test;
 pub mod model_manager;
+pub mod speaker_diarization;
 pub mod vad_backend;
 
 use engine_discovery::discover_engine;
@@ -188,6 +189,32 @@ fn run_dictation_worker(
     };
     let engine_name = engine.name().to_string();
 
+    let mut speaker_diarizer = if long_session {
+        let path = speaker_diarization::speaker_model_path(&shenvis_asr::shenava::models_root());
+        match speaker_diarization::SpeakerDiarizer::load(
+            &path,
+            std::thread::available_parallelism()
+                .map(|n| n.get().saturating_sub(2).clamp(1, 2))
+                .unwrap_or(1),
+        ) {
+            Ok(diarizer) => Some(diarizer),
+            Err(error) => {
+                let _ = app.emit(
+                    EVENT_ERROR,
+                    ErrorPayload {
+                        code: "speaker.fallback".into(),
+                        message: format!(
+                            "speaker labels are unavailable: {error}. Install the local speaker embedding model to enable dialog labels."
+                        ),
+                    },
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     let session = DictationSession::start(next_session_id(), mode, &engine_name);
     {
         let mut guard = state.session.lock().unwrap();
@@ -339,6 +366,9 @@ fn run_dictation_worker(
         let mut pre_roll = PreRoll::from_ms(endpoint_config.pre_roll_ms);
         let mut speech_started = false;
         let mut fed_samples: usize = 0;
+        let mut segment_audio: Vec<f32> = Vec::with_capacity(
+            max_fed_samples.unwrap_or(16_000 * 20),
+        );
         let mut partial_stabilizer = shenvis_asr::partial_stabilize::PartialStabilizer::new();
         let mut endpointed = false;
 
@@ -521,6 +551,7 @@ fn run_dictation_worker(
                     let retained = pre_roll.take_before(unframed);
                     if !retained.is_empty() {
                         fed_samples += retained.len();
+                        segment_audio.extend_from_slice(&retained);
                         let _ = engine.push_audio(&retained);
                     }
                 }
@@ -535,6 +566,7 @@ fn run_dictation_worker(
                         }
                     }
                     fed_samples += frame.len();
+                    segment_audio.extend_from_slice(&frame);
                     let _ = engine.push_audio(&frame);
                 }
 
@@ -587,6 +619,25 @@ fn run_dictation_worker(
         };
 
         if let Some(raw_text) = final_text {
+            let speaker = if long_session {
+                speaker_diarizer
+                    .as_mut()
+                    .and_then(|diarizer| match diarizer.assign(&segment_audio) {
+                        Ok(label) => label,
+                        Err(error) => {
+                            let _ = app.emit(
+                                EVENT_ERROR,
+                                ErrorPayload {
+                                    code: "speaker.inference".into(),
+                                    message: error.to_string(),
+                                },
+                            );
+                            None
+                        }
+                    })
+            } else {
+                None
+            };
             emit_transcript(
                 &app,
                 &state,
@@ -594,6 +645,7 @@ fn run_dictation_worker(
                 mode,
                 &engine_name,
                 !long_session,
+                speaker,
             );
         }
 
@@ -642,6 +694,7 @@ fn emit_transcript(
     mode: DictationMode,
     engine_name: &str,
     insert_into_target: bool,
+    speaker: Option<String>,
 ) {
     if raw_text.trim().is_empty() {
         return;
@@ -687,6 +740,7 @@ fn emit_transcript(
             normalized_text: processed.normalized_text,
             inserted,
             timestamp: unix_now(),
+            speaker,
         },
     );
     let _ = app.emit(EVENT_HISTORY_CHANGED, HistoryChangedPayload { count });

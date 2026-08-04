@@ -58,6 +58,7 @@ export interface ShenvisStrings {
   longStartFailed: string;
   longLive: string;
   longFinal: string;
+  longSpeakerHint: string;
   // Onboarding
   dismiss: string;
   privacyCardTitle: string;
@@ -247,7 +248,7 @@ export const fa: ShenvisStrings = {
   speechDetected: "گفتار شناسایی شد",
   waitingForSpeech: "در انتظار گفتار",
   longTitle: "رونویسی طولانی",
-  longDescription: "برای جلسه، ویزیت یا گفت‌وگوی طولانی ضبط و رونویسی کنید؛ متن در همین دستگاه پردازش می‌شود.",
+  longDescription: "برای جلسه، ویزیت یا گفت‌وگوی طولانی ضبط و رونویسی کنید؛ گوینده‌ها با مدل صدای آفلاین جدا می‌شوند.",
   longStart: "شروع رونویسی",
   longPause: "مکث",
   longResume: "ادامه",
@@ -270,6 +271,7 @@ export const fa: ShenvisStrings = {
   longStartFailed: "شروع رونویسی ناموفق بود",
   longLive: "متن زنده",
   longFinal: "متن ثبت‌شده",
+  longSpeakerHint: "برچسب گوینده‌ها پس از هر بخش اضافه می‌شود",
   dismiss: "رد کردن",
   privacyCardTitle: "حریم خصوصی آفلاین",
   privacyCardBody: "همه پردازش صدا روی همین دستگاه انجام می‌شود؛ هیچ صدایی به اینترنت ارسال نمی‌شود.",
@@ -449,7 +451,7 @@ export const en: ShenvisStrings = {
   speechDetected: "Speech detected",
   waitingForSpeech: "Waiting for speech",
   longTitle: "Long transcription",
-  longDescription: "Capture a meeting, consultation, or extended conversation with offline transcription on this device.",
+  longDescription: "Capture a meeting, consultation, or extended conversation; local speaker embeddings label the dialog offline.",
   longStart: "Start transcription",
   longPause: "Pause",
   longResume: "Resume",
@@ -472,6 +474,7 @@ export const en: ShenvisStrings = {
   longStartFailed: "Could not start transcription",
   longLive: "Live text",
   longFinal: "Captured text",
+  longSpeakerHint: "Speaker labels appear after each segment is finalized",
   dismiss: "Dismiss",
   privacyCardTitle: "Offline privacy",
   privacyCardBody: "All speech processing happens on this device; nothing is ever sent to the internet.",

@@ -19,10 +19,16 @@ tauri-plugin-global-shortcut.workspace = true
 tauri-plugin-single-instance.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 log.workspace = true
 env_logger.workspace = true
 dirs = "5"
 ringbuf.workspace = true
+kaldi-native-fbank = "0.1.0"
+
+# Speaker embeddings run through the same pinned CPU ONNX Runtime as Shenava
+# and Silero. Keeping one runtime in-process avoids native ABI conflicts.
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "download-binaries"] }
 
 shenvis-core = { path = "../shenvis-core" }
 shenvis-audio = { path = "../shenvis-audio" }
@@ -55,4 +61,3 @@ shenava = ["shenvis-asr/shenava"]
 silero = ["shenvis-audio/silero"]
 # Real HTTP model downloads from Hugging Face.
 download = ["shenvis-asr/download"]
-
