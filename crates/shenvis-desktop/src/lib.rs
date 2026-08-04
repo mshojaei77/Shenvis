@@ -52,7 +52,7 @@ use shenvis_core::settings::{AppSettings, GainSetting};
 use shenvis_core::status::AppStatus;
 use shenvis_nlp::pipeline::TextPipeline;
 use shenvis_nlp::raw::RawTranscript;
-use shenvis_platform::insert::ClipboardFirstInserter;
+use shenvis_platform::insert::{ClipboardFirstInserter, LiveTextInserter};
 use shenvis_storage::history::{HistoryStore, TranscriptRecord};
 use shenvis_storage::registry::{catalogue, RegistryModel};
 use shenvis_storage::{LoadedSettings, SettingsOrigin, SettingsStore};
@@ -400,6 +400,27 @@ fn run_dictation_worker(
         return;
     }
 
+    // Regular dictation is also mirrored into the focused app while the
+    // recognizer is running. Long transcription remains UI/history-only.
+    let mut live_inserter = if !long_session {
+        match LiveTextInserter::new() {
+            Ok(inserter) => Some(inserter),
+            Err(error) => {
+                let _ = app.emit(
+                    EVENT_ERROR,
+                    ErrorPayload {
+                        code: "insert.liveInit".into(),
+                        message: error.to_string(),
+                    },
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let mut live_insertion_error_reported = false;
+
     let mut pending: Vec<f32> = Vec::with_capacity(chunk_size * 2);
     let mut buf = vec![0.0f32; 4096];
     // Stabilise partial hypotheses so only the uncertain suffix changes
@@ -691,6 +712,20 @@ fn run_dictation_worker(
                 // stabiliser suppresses no-ops and holds revisions of the
                 // confirmed prefix so the transcript does not flicker.
                 if let Some(stabilized) = partial_stabilizer.stabilize(&partial) {
+                    if let Some(inserter) = live_inserter.as_mut() {
+                        if let Err(error) = inserter.update_text(&stabilized) {
+                            if !live_insertion_error_reported {
+                                let _ = app.emit(
+                                    EVENT_ERROR,
+                                    ErrorPayload {
+                                        code: "insert.liveUpdate".into(),
+                                        message: error.to_string(),
+                                    },
+                                );
+                                live_insertion_error_reported = true;
+                            }
+                        }
+                    }
                     let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: stabilized });
                 }
             }
@@ -738,6 +773,7 @@ fn run_dictation_worker(
                 mode,
                 &engine_name,
                 !long_session,
+                live_inserter.as_mut(),
                 speaker,
             );
         }
@@ -766,6 +802,10 @@ fn run_dictation_worker(
         if !long_session {
             emit_state_changed(&app, DictationState::Listening, mode, &engine_name);
         }
+        if let Some(inserter) = live_inserter.as_mut() {
+            inserter.reset();
+        }
+        live_insertion_error_reported = false;
         let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: String::new() });
     }
     engine.stop();
@@ -791,6 +831,7 @@ fn emit_transcript(
     mode: DictationMode,
     engine_name: &str,
     insert_into_target: bool,
+    mut live_inserter: Option<&mut LiveTextInserter>,
     speaker: Option<String>,
 ) {
     if raw_text.trim().is_empty() {
@@ -814,9 +855,13 @@ fn emit_transcript(
     let processed = pipeline.process(&raw);
 
     let inserted = if insert_into_target {
-        match ClipboardFirstInserter::new() {
-            Ok(mut inserter) => inserter.insert_text(&processed.normalized_text).is_ok(),
-            Err(_) => false,
+        if let Some(inserter) = live_inserter.as_mut() {
+            inserter.update_text(&processed.normalized_text).is_ok()
+        } else {
+            match ClipboardFirstInserter::new() {
+                Ok(mut inserter) => inserter.insert_text(&processed.normalized_text).is_ok(),
+                Err(_) => false,
+            }
         }
     } else {
         false

@@ -1,10 +1,10 @@
 //! Windows-only modifier hold activation for system-wide dictation.
 //!
 //! The Tauri global-shortcut plugin requires one non-modifier key in every
-//! shortcut, so it cannot represent Ctrl by itself. This module observes the
-//! Windows low-level keyboard stream without suppressing events: Ctrl must stay
-//! down for five seconds before Hold dictation starts, and releasing Ctrl stops
-//! only a session started by this module.
+//! shortcut, so it cannot represent Ctrl+Alt by itself. This module observes
+//! the Windows low-level keyboard stream without suppressing events: Ctrl+Alt
+//! must stay down for five seconds before Hold dictation starts, and releasing
+//! either modifier stops only a session started by this module.
 
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Mutex, OnceLock};
@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 use windows_sys::Win32::Foundation::{GetLastError, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, PeekMessageW, SetWindowsHookExW, TranslateMessage,
     UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, PM_REMOVE, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP,
@@ -25,31 +26,46 @@ use shenvis_core::events::DictationMode;
 const CTRL_HOLD_THRESHOLD: Duration = Duration::from_secs(5);
 const VK_LCONTROL: u32 = 0xA2;
 const VK_RCONTROL: u32 = 0xA3;
+const VK_LMENU: u32 = 0xA4;
+const VK_RMENU: u32 = 0xA5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModifierKey {
+    Ctrl,
+    Alt,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ControlEvent {
-    Down,
-    Up,
+    Down(ModifierKey),
+    Up(ModifierKey),
 }
 
 #[derive(Debug, Default)]
 struct HoldState {
     ctrl_down: bool,
+    alt_down: bool,
     armed: bool,
     started_at: Option<Instant>,
 }
 
 impl HoldState {
-    fn on_down(&mut self, now: Instant) {
-        if !self.ctrl_down {
-            self.ctrl_down = true;
+    fn on_down(&mut self, key: ModifierKey, now: Instant) {
+        match key {
+            ModifierKey::Ctrl => self.ctrl_down = true,
+            ModifierKey::Alt => self.alt_down = true,
+        }
+        if self.ctrl_down && self.alt_down && self.started_at.is_none() {
             self.started_at = Some(now);
         }
     }
 
-    fn on_up(&mut self) -> bool {
+    fn on_up(&mut self, key: ModifierKey) -> bool {
         let was_armed = self.armed;
-        self.ctrl_down = false;
+        match key {
+            ModifierKey::Ctrl => self.ctrl_down = false,
+            ModifierKey::Alt => self.alt_down = false,
+        }
         self.armed = false;
         self.started_at = None;
         was_armed
@@ -57,6 +73,7 @@ impl HoldState {
 
     fn ready_to_arm(&self, now: Instant) -> bool {
         self.ctrl_down
+            && self.alt_down
             && !self.armed
             && self.started_at.is_some_and(|started| {
                 now.saturating_duration_since(started) >= CTRL_HOLD_THRESHOLD
@@ -94,8 +111,16 @@ pub fn install(app: AppHandle) -> Result<(), String> {
 }
 
 fn run(app: AppHandle, rx: Receiver<ControlEvent>, ready: Sender<Result<(), String>>) {
-    let hook =
-        unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), std::ptr::null_mut(), 0) };
+    let module = unsafe { GetModuleHandleW(std::ptr::null()) };
+    if module.is_null() {
+        let _ = ready.send(Err(format!(
+            "GetModuleHandleW failed with Win32 error {}",
+            unsafe { GetLastError() }
+        )));
+        clear_sender();
+        return;
+    }
+    let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), module, 0) };
     if hook.is_null() {
         let _ = ready.send(Err(format!(
             "SetWindowsHookExW failed with Win32 error {}",
@@ -122,9 +147,9 @@ fn run(app: AppHandle, rx: Receiver<ControlEvent>, ready: Sender<Result<(), Stri
 
         loop {
             match rx.try_recv() {
-                Ok(ControlEvent::Down) => state.on_down(Instant::now()),
-                Ok(ControlEvent::Up) => {
-                    if state.on_up() {
+                Ok(ControlEvent::Down(key)) => state.on_down(key, Instant::now()),
+                Ok(ControlEvent::Up(key)) => {
+                    if state.on_up(key) {
                         let _ = stop_dictation(app.state());
                     }
                 }
@@ -170,14 +195,19 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         let is_up = matches!(message, WM_KEYUP | WM_SYSKEYUP);
         if is_down || is_up {
             let key = *(lparam as *const KBDLLHOOKSTRUCT);
-            if matches!(key.vkCode, VK_LCONTROL | VK_RCONTROL) {
+            let modifier = match key.vkCode {
+                VK_LCONTROL | VK_RCONTROL => Some(ModifierKey::Ctrl),
+                VK_LMENU | VK_RMENU => Some(ModifierKey::Alt),
+                _ => None,
+            };
+            if let Some(modifier) = modifier {
                 if let Some(slot) = CONTROL_EVENTS.get() {
                     if let Ok(sender) = slot.lock() {
                         if let Some(sender) = sender.as_ref() {
                             let _ = sender.send(if is_down {
-                                ControlEvent::Down
+                                ControlEvent::Down(modifier)
                             } else {
-                                ControlEvent::Up
+                                ControlEvent::Up(modifier)
                             });
                         }
                     }
@@ -194,21 +224,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ctrl_hold_does_not_arm_before_five_seconds() {
+    fn ctrl_alt_hold_does_not_arm_before_five_seconds() {
         let started = Instant::now();
         let mut state = HoldState::default();
-        state.on_down(started);
+        state.on_down(ModifierKey::Ctrl, started);
+        assert!(!state.ready_to_arm(started + CTRL_HOLD_THRESHOLD));
+        state.on_down(ModifierKey::Alt, started + Duration::from_secs(1));
         assert!(!state.ready_to_arm(started + Duration::from_secs(4)));
-        assert!(state.ready_to_arm(started + CTRL_HOLD_THRESHOLD));
+        assert!(state.ready_to_arm(started + Duration::from_secs(6)));
     }
 
     #[test]
     fn releasing_ctrl_reports_only_an_armed_session() {
         let mut state = HoldState::default();
-        assert!(!state.on_up());
+        assert!(!state.on_up(ModifierKey::Ctrl));
         state.armed = true;
-        assert!(state.on_up());
+        assert!(state.on_up(ModifierKey::Alt));
         assert!(!state.ctrl_down);
+        assert!(!state.alt_down);
         assert!(!state.armed);
     }
 }
