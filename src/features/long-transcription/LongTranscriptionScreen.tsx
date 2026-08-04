@@ -13,7 +13,7 @@ interface Segment {
   timestamp: number;
 }
 
-type SessionStatus = "idle" | "listening" | "finishing" | "paused";
+type SessionStatus = "idle" | "listening" | "finishing" | "paused" | "finished";
 
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
@@ -58,6 +58,7 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const activeRef = useRef(false);
+  const finishRequestedRef = useRef(false);
 
   useEffect(() => {
     if (!activeRef.current || startedAt === null) {
@@ -75,9 +76,11 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
         if (event.payload.state === "listening" && activeRef.current) {
           setStatus("listening");
         } else if (event.payload.state === "idle" && activeRef.current) {
+          const finished = finishRequestedRef.current;
+          finishRequestedRef.current = false;
           activeRef.current = false;
           setActive(false);
-          setStatus("paused");
+          setStatus(finished ? "finished" : "paused");
           setPartial("");
           setDeviceLevel(null);
         }
@@ -106,7 +109,9 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
   );
 
   async function handleStart() {
+    if (status === "finished") return;
     setError(null);
+    finishRequestedRef.current = false;
     activeRef.current = true;
     setActive(true);
     setStatus("listening");
@@ -123,15 +128,17 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
     }
   }
 
-  async function handlePause() {
+  async function stopSession(finish: boolean) {
     if (!activeRef.current) return;
+    finishRequestedRef.current = finish;
     setStatus("finishing");
     try {
       await stopDictation();
     } catch {
+      finishRequestedRef.current = false;
       activeRef.current = false;
       setActive(false);
-      setStatus("paused");
+      setStatus(finish ? "finished" : "paused");
     }
   }
 
@@ -146,6 +153,7 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
     setDeviceLevel(null);
     setError(null);
     setNotice(null);
+    finishRequestedRef.current = false;
     setStatus("idle");
   }
 
@@ -202,9 +210,11 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
     ? t.longListening
     : status === "finishing"
       ? t.longFinishing
-      : status === "paused"
-        ? t.longPaused
-        : t.longStart;
+      : status === "finished"
+        ? t.longFinished
+        : status === "paused"
+          ? t.longPaused
+          : t.longStart;
 
   return (
     <div className="long-screen">
@@ -247,17 +257,17 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
           </div>
         </div>
         <div className="long-controls">
-          {!running ? (
+          {running ? (
+            <button type="button" className="btn" onClick={() => void stopSession(false)} disabled={status === "finishing"}>
+              {t.longPause}
+            </button>
+          ) : status !== "finished" ? (
             <button type="button" className="btn btn-primary" onClick={handleStart}>
               {status === "paused" ? t.longResume : t.longStart}
             </button>
-          ) : (
-            <button type="button" className="btn" onClick={() => void handlePause()} disabled={status === "finishing"}>
-              {t.longPause}
-            </button>
-          )}
+          ) : null}
           {running && (
-            <button type="button" className="btn btn-danger" onClick={() => void handlePause()} disabled={status === "finishing"}>
+            <button type="button" className="btn btn-danger" onClick={() => void stopSession(true)} disabled={status === "finishing"}>
               {t.longStop}
             </button>
           )}

@@ -294,6 +294,12 @@ button:disabled {
   background: var(--danger-soft);
 }
 
+.long-status-finished {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .long-toolbar {
   display: flex;
   align-items: center;

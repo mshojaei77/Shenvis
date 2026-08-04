@@ -49,6 +49,7 @@ export interface ShenvisStrings {
   longListening: string;
   longPaused: string;
   longFinishing: string;
+  longFinished: string;
   longDuration: string;
   longSegments: string;
   longPrivacy: string;
@@ -260,6 +261,7 @@ export const fa: ShenvisStrings = {
   longListening: "در حال گوش دادن",
   longPaused: "مکث شده",
   longFinishing: "در حال نهایی‌سازی",
+  longFinished: "جلسه پایان یافت",
   longDuration: "مدت",
   longSegments: "بخش",
   longPrivacy: "رونویسی کاملاً آفلاین است و چیزی از دستگاه خارج نمی‌شود.",
@@ -461,6 +463,7 @@ export const en: ShenvisStrings = {
   longListening: "Listening",
   longPaused: "Paused",
   longFinishing: "Finishing",
+  longFinished: "Finished",
   longDuration: "Duration",
   longSegments: "Segments",
   longPrivacy: "Transcription stays offline; nothing leaves this device.",
