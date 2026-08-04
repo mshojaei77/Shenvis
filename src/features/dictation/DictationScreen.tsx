@@ -37,11 +37,6 @@ export default function DictationScreen({ strings: t }: DictationScreenProps) {
     showNotice(t.inserted);
   }
 
-  async function handleUndo() {
-    const undone = await dict.undo();
-    showNotice(undone === null ? t.undoEmpty : t.undoDone);
-  }
-
   const busy = dict.state === "processing" || dict.state === "committing";
   const listening = dict.state === "listening";
   const rms = dict.deviceLevel?.rms ?? 0;
@@ -146,9 +141,6 @@ export default function DictationScreen({ strings: t }: DictationScreenProps) {
       <div className="action-row">
         <button type="button" className="btn btn-primary" disabled={dict.finalText === ""} onClick={handleInsert}>
           {t.insertText}
-        </button>
-        <button type="button" className="btn" onClick={handleUndo}>
-          {t.undo}
         </button>
         <button
           type="button"
