@@ -37,6 +37,13 @@ shenvis-nlp = { path = "../shenvis-nlp" }
 shenvis-storage = { path = "../shenvis-storage" }
 shenvis-platform = { path = "../shenvis-platform" }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [dev-dependencies]
 # The mic-test tests write real WAV stubs into a throwaway directory: the
 # temp-file lifecycle is the thing under test, so it cannot be mocked.

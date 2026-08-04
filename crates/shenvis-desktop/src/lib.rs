@@ -19,6 +19,8 @@ pub mod mic_test;
 pub mod model_manager;
 pub mod speaker_diarization;
 pub mod vad_backend;
+#[cfg(windows)]
+mod windows_ctrl_hold;
 
 use engine_discovery::discover_engine;
 
@@ -1770,6 +1772,10 @@ pub fn run() {
         .setup(move |app| {
             // Register the *persisted* accelerators, not hard-coded ones.
             register_shortcuts(app, &startup_settings);
+            #[cfg(windows)]
+            if let Err(error) = windows_ctrl_hold::install(app.handle().clone()) {
+                eprintln!("[shenvis] Ctrl hold activation unavailable: {error}");
+            }
             build_tray(app)?;
             Ok(())
         })
