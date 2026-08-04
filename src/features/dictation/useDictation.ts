@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelDictation,
   getAppStatus,
@@ -11,6 +11,18 @@ import type { DictationMode, DictationState } from "../../lib/types";
 
 export interface DeviceLevel {
   rms: number;
+}
+
+export function appendTranscript(previous: string, next: string): string {
+  const left = previous.trim();
+  const right = next.trim();
+  if (left === "") {
+    return right;
+  }
+  if (right === "") {
+    return left;
+  }
+  return `${left} ${right}`;
 }
 
 export interface DictationError {
@@ -31,6 +43,7 @@ export function useDictation() {
   const [deviceLevel, setDeviceLevel] = useState<DeviceLevel | null>(null);
   const [error, setError] = useState<DictationError | null>(null);
   const [insertedAt, setInsertedAt] = useState<number | null>(null);
+  const committedTextRef = useRef("");
 
   useEffect(() => {
     void getAppStatus().then((status) => {
@@ -52,15 +65,15 @@ export function useDictation() {
           }
           break;
         case "partial":
-          // A fixed-window rollover starts a fresh realtime hypothesis. Do
-          // not leave the previous internal segment displayed as the final
-          // Dictation result while the user is still speaking.
-          setFinalText("");
           setPartialText(event.payload.text);
           break;
         case "final":
+          committedTextRef.current = appendTranscript(
+            committedTextRef.current,
+            event.payload.normalizedText,
+          );
           setPartialText("");
-          setFinalText(event.payload.normalizedText);
+          setFinalText(committedTextRef.current);
           break;
         case "error":
           setError({ code: event.payload.code, message: event.payload.message });
@@ -76,6 +89,8 @@ export function useDictation() {
 
   const start = useCallback(() => {
     setError(null);
+    committedTextRef.current = "";
+    setPartialText("");
     setFinalText("");
     setInsertedAt(null);
     void startDictation(mode);
@@ -86,6 +101,7 @@ export function useDictation() {
   }, []);
 
   const cancel = useCallback(() => {
+    committedTextRef.current = "";
     setPartialText("");
     setFinalText("");
     setError(null);
@@ -110,6 +126,7 @@ export function useDictation() {
 
   /** Local no-op for this slice: the real paste action lives in the backend. */
   const paste = useCallback(() => {
+    committedTextRef.current = "";
     setFinalText("");
     setInsertedAt(Date.now());
   }, []);
