@@ -42,7 +42,7 @@ feature — noted in the table.
 | 21 | Custom vocabulary/dictionary | F-NLP-160 | SCAFFOLDED |
 | 22 | Snippets/expansions (say email -> address) | F-NLP-162 | IMPLEMENTED |
 | 23 | Hands-free/toggle mode | F-DESKTOP-034 | IMPLEMENTED |
-| 24 | Long-session support (20+ min) | F-AUD-068 | SCAFFOLDED |
+| 24 | Long-session support (20+ min) | F-AUD-068 | IMPLEMENTED |
 | 25 | GPU acceleration | F-MODEL-247, F-ASR-102 | PLANNED |
 | 26 | Voice Activity Detection (VAD) | F-VAD-071, F-VAD-072, F-VAD-073 | IMPLEMENTED |
 | 27 | Multiple model support (Whisper etc.) | F-ASR-094, F-ASR-095, F-ASR-097, F-ASR-100 | SCAFFOLDED |

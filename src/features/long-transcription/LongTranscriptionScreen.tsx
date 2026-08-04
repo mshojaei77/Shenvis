@@ -22,6 +22,12 @@ function formatDuration(seconds: number): string {
   return [hours, minutes, remaining].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
+function timestampToMilliseconds(timestamp: number): number {
+  // Rust emits Unix seconds; accepting milliseconds keeps this export resilient
+  // if the event contract is upgraded without breaking old sessions.
+  return timestamp < 10_000_000_000 ? timestamp * 1000 : timestamp;
+}
+
 function safeFileName(value: string): string {
   const cleaned = value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
   return cleaned === "" ? "shenvis-transcription" : cleaned.slice(0, 80);
@@ -36,7 +42,7 @@ function downloadText(fileName: string, content: string, mimeType: string): void
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function LongTranscriptionScreen({ strings: t }: LongTranscriptionScreenProps) {
@@ -165,8 +171,22 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
   function handleExport(extension: "txt" | "md") {
     if (transcript.trim() === "") return;
     const name = safeFileName(title);
+    const segmentTranscript = segments.map((segment) => segment.text).join("\n\n");
+    const canUseTimestamps = extension === "md"
+      && segments.length > 0
+      && segmentTranscript.trim() === transcript.trim();
+    const markdownBody = canUseTimestamps
+      ? segments.map((segment) => {
+          const sessionStart = startedAt ?? timestampToMilliseconds(segment.timestamp);
+          const offset = Math.max(
+            0,
+            Math.round((timestampToMilliseconds(segment.timestamp) - sessionStart) / 1000),
+          );
+          return `**${formatDuration(offset)}**\n\n${segment.text}`;
+        }).join("\n\n")
+      : transcript.trim();
     const content = extension === "md"
-      ? `# ${title.trim() || t.longTitle}\n\n${transcript.trim()}\n`
+      ? `# ${title.trim() || t.longTitle}\n\n_Duration: ${formatDuration(elapsed)} · Segments: ${segments.length}_\n\n${markdownBody}\n`
       : `${title.trim() === "" ? "" : `${title.trim()}\n\n`}${transcript.trim()}\n`;
     downloadText(`${name}.${extension}`, content, extension === "md" ? "text/markdown" : "text/plain");
     setNotice(t.longExported);
