@@ -3,7 +3,8 @@
 //! Owns the app lifecycle: managed state (Arc-shared), typed IPC commands,
 //! typed events, tray icon + keep-alive, global shortcuts (push-to-talk /
 //! toggle / cancel / undo), and the dictation worker loop (capture -> ring ->
-//! resample -> VAD -> endpoint -> ASR -> NLP -> clipboard-first insert ->
+//! resample -> ASR (continuous Dictation or VAD-bounded long session) ->
+//! NLP -> clipboard-first insert ->
 //! SQLite history).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -152,19 +153,32 @@ fn rms_of(frames: &[f32]) -> f32 {
 }
 
 fn should_stop_dictation_worker(
-    endpointed: bool,
+    segment_complete: bool,
     stop_requested: bool,
     cancel_requested: bool,
 ) -> bool {
-    !endpointed || stop_requested || cancel_requested
+    !segment_complete || stop_requested || cancel_requested
+}
+
+fn uses_vad_for_dictation(long_session: bool) -> bool {
+    long_session
+}
+
+fn regular_window_samples(max_utterance_ms: Option<u64>) -> Option<usize> {
+    max_utterance_ms.map(|ms| {
+        let usable_ms = ms.saturating_sub(1_000);
+        (usable_ms as usize) * 16_000 / 1_000
+    })
 }
 
 #[cfg(test)]
 mod dictation_worker_tests {
-    use super::should_stop_dictation_worker;
+    use super::{
+        regular_window_samples, should_stop_dictation_worker, uses_vad_for_dictation,
+    };
 
     #[test]
-    fn regular_vad_endpoint_does_not_stop_user_session() {
+    fn completed_segment_does_not_stop_user_session() {
         assert!(!should_stop_dictation_worker(true, false, false));
     }
 
@@ -173,6 +187,18 @@ mod dictation_worker_tests {
         assert!(should_stop_dictation_worker(false, false, false));
         assert!(should_stop_dictation_worker(true, true, false));
         assert!(should_stop_dictation_worker(true, false, true));
+    }
+
+    #[test]
+    fn regular_dictation_does_not_enable_vad() {
+        assert!(!uses_vad_for_dictation(false));
+        assert!(uses_vad_for_dictation(true));
+    }
+
+    #[test]
+    fn regular_stream_rolls_before_fixed_model_limit() {
+        assert_eq!(regular_window_samples(Some(20_033)), Some(304_528));
+        assert_eq!(regular_window_samples(None), None);
     }
 }
 
@@ -248,7 +274,8 @@ fn run_dictation_worker(
     emit_state_changed(&app, DictationState::Listening, mode, &session.engine_name);
 
     // Real capture path: CPAL callback pushes into the bounded ring; the
-    // worker pops, resamples to 16 kHz, runs VAD + endpoint, feeds the ASR.
+    // The worker pops and resamples to 16 kHz. Regular Dictation feeds ASR
+    // directly; long transcription adds VAD/endpointing around that path.
     let ring = AudioRingBuffer::new(48_000 * 4); // 4 s @ 48k
     let (producer, mut consumer) = ring.into_parts();
     // Track the device name we're currently using so hot-plug recovery can
@@ -318,34 +345,42 @@ fn run_dictation_worker(
         );
     }
 
-    let selected_vad = vad_backend::select_vad(&shenvis_asr::shenava::models_root());
-    if let Some(reason) = selected_vad.fallback_reason.as_ref() {
-        // Visible, not silent: the user is told endpoint quality is degraded.
-        let _ = app.emit(
-            EVENT_ERROR,
-            ErrorPayload {
-                code: "vad.fallback".into(),
-                message: reason.warning(),
-            },
+    let use_vad = uses_vad_for_dictation(long_session);
+    let (mut vad, vad_identity, mut vad_latency, endpoint_config, mut endpoint) = if use_vad {
+        let selected_vad = vad_backend::select_vad(&shenvis_asr::shenava::models_root());
+        if let Some(reason) = selected_vad.fallback_reason.as_ref() {
+            // Visible, not silent: the user is told endpoint quality is degraded.
+            let _ = app.emit(
+                EVENT_ERROR,
+                ErrorPayload {
+                    code: "vad.fallback".into(),
+                    message: reason.warning(),
+                },
+            );
+        }
+        let identity = selected_vad.identity();
+        let latency = vad_backend::LatencyStats::default();
+        // Long-session endpointing still respects the engine's fixed-input
+        // limit (Shenava: 2005 mel frames ~= 20 s).
+        let mut config = EndpointConfig::from_presets(detection_preset, pause_preset);
+        config.max_utterance_ms = engine_discovery::cap_utterance_ms(
+            config.max_utterance_ms,
+            engine.max_utterance_ms(),
         );
-    }
-    let mut vad = selected_vad.vad;
-    let vad_identity = vad_backend::VadIdentity {
-        backend: vad.backend(),
-        model_path: selected_vad.model_path.clone(),
-        fallback_reason: selected_vad.fallback_reason.clone(),
+        let state_machine = EndpointStateMachine::new(config);
+        (
+            Some(selected_vad.vad),
+            Some(identity),
+            Some(latency),
+            Some(config),
+            Some(state_machine),
+        )
+    } else {
+        // Regular Dictation deliberately has no VAD, gate, endpoint state, or
+        // VAD model inference. It feeds the engine continuously and rotates
+        // only at the fixed model window or on an explicit user action.
+        (None, None, None, None, None)
     };
-    let mut vad_latency = vad_backend::LatencyStats::default();
-    // Respect the engine's fixed-input limit (Shenava: 2005 mel frames ~= 20 s)
-    // so a long utterance is endpointed instead of silently truncated. The
-    // detection/pause presets (TODO 79) resolve to concrete timings; the hard
-    // cap is applied on top so no preset can exceed the engine's input window.
-    let mut endpoint_config = EndpointConfig::from_presets(detection_preset, pause_preset);
-    endpoint_config.max_utterance_ms = engine_discovery::cap_utterance_ms(
-        endpoint_config.max_utterance_ms,
-        engine.max_utterance_ms(),
-    );
-    let mut endpoint = EndpointStateMachine::new(endpoint_config);
 
     if let Err(e) = engine.start() {
         let _ = app.emit(
@@ -367,28 +402,38 @@ fn run_dictation_worker(
     let mut buf = vec![0.0f32; 4096];
     // Stabilise partial hypotheses so only the uncertain suffix changes
     // (TODO 110): the confirmed prefix is never rewritten once shown.
-    // The VAD consumes fixed 512-sample (32 ms) frames at 16 kHz, so resampled
-    // audio is accumulated here rather than fed in resampler-sized blocks.
+    // Long-session VAD consumes fixed 512-sample (32 ms) frames at 16 kHz.
     let mut vad_pending: Vec<f32> = Vec::with_capacity(FRAME_SAMPLES * 2);
-    let mut gate = SpeechGate::default();
-    // Pre-roll sits after resampling and before the VAD/endpoint decision, so
-    // the audio that precedes detected onset can be prepended once speech is
-    // accepted (TODO 57). Without it the first phoneme is clipped.
-    // Everything handed to the engine, counted so the engine's fixed-input cap
-    // applies to pre-roll + speech, not to speech alone.
-    let max_fed_samples = engine
-        .max_utterance_ms()
-        .map(|ms| (ms as usize) * 16_000 / 1000);
+    let mut gate = use_vad.then(SpeechGate::default);
+    // Regular Dictation leaves one second of headroom before the fixed model
+    // window so a resampler block cannot be silently dropped at rollover.
+    let max_fed_samples = if use_vad {
+        engine
+            .max_utterance_ms()
+            .map(|ms| (ms as usize) * 16_000 / 1_000)
+    } else {
+        regular_window_samples(engine.max_utterance_ms())
+    };
 
-    // Consume from the ring; resample; VAD; endpoint; feed engine. In a long
-    // session the capture stream stays alive while the bounded ASR utterance
-    // state rotates after each endpoint.
+    // Consume from the ring and resample. Regular Dictation stays continuous
+    // and rotates only at the model window; long sessions rotate at VAD
+    // endpoints while keeping the capture stream alive.
     'session: loop {
-        vad.reset();
-        gate.reset();
-        endpoint.reset();
+        if use_vad {
+            vad.as_mut().expect("VAD enabled").reset();
+            gate.as_mut().expect("VAD gate enabled").reset();
+            endpoint
+                .as_mut()
+                .expect("endpoint enabled")
+                .reset();
+        }
         let mut last_vad_prob = 0.0f32;
-        let mut pre_roll = PreRoll::from_ms(endpoint_config.pre_roll_ms);
+        let mut pre_roll = PreRoll::from_ms(
+            endpoint_config
+                .as_ref()
+                .map(|config| config.pre_roll_ms)
+                .unwrap_or(0),
+        );
         let mut speech_started = false;
         let mut fed_samples: usize = 0;
         let mut segment_audio: Vec<f32> = Vec::with_capacity(
@@ -520,9 +565,24 @@ fn run_dictation_worker(
                 }
             };
             // Gain is applied on this worker thread, after resampling and before
-            // the VAD sees the samples — never in the CPAL callback (ADR-0002).
+            // the ASR engine sees the samples — never in the CPAL callback
+            // (ADR-0002).
             let _gain_report = input_gain.apply(&mut resampled);
             let resampled = resampled;
+            if !use_vad {
+                // Regular Dictation feeds every resampled block directly to
+                // ASR, including silence. Only the fixed model window can
+                // rotate this stream; VAD is not involved.
+                fed_samples += resampled.len();
+                let _ = engine.push_audio(&resampled);
+                if max_fed_samples.is_some_and(|limit| fed_samples >= limit) {
+                    endpointed = true;
+                }
+            } else {
+                let vad = vad.as_mut().expect("VAD enabled");
+                let gate = gate.as_mut().expect("VAD gate enabled");
+                let endpoint = endpoint.as_mut().expect("endpoint enabled");
+                let vad_latency = vad_latency.as_mut().expect("VAD latency enabled");
             // VAD runs on fixed 512-sample frames; the endpoint advances by one
             // frame duration (32 ms) per frame, never by the resampler's block
             // size. Feeding the wrong block_ms silently mistunes every
@@ -600,7 +660,8 @@ fn run_dictation_worker(
                     break;
                 }
             }
-            let vad_prob = last_vad_prob;
+            }
+            let vad_prob = use_vad.then_some(last_vad_prob);
 
             // Publish VAD diagnostics alongside the level meter (~10 Hz).
             {
@@ -609,12 +670,17 @@ fn run_dictation_worker(
                     *last = Instant::now();
                     let rms = rms_of(&resampled);
                     let _ = app.emit(EVENT_DEVICE_LEVEL, DeviceLevelPayload { rms, vad_prob });
-                    state.vad_diagnostics.publish(vad_backend::diagnostics(
-                        &vad_identity,
-                        &gate,
-                        endpoint_config.pre_roll_ms,
-                        &vad_latency,
-                    ));
+                    if use_vad {
+                        state.vad_diagnostics.publish(vad_backend::diagnostics(
+                            vad_identity.as_ref().expect("VAD identity enabled"),
+                            gate.as_ref().expect("VAD gate enabled"),
+                            endpoint_config
+                                .as_ref()
+                                .expect("endpoint config enabled")
+                                .pre_roll_ms,
+                            vad_latency.as_ref().expect("VAD latency enabled"),
+                        ));
+                    }
                 }
             }
 
@@ -674,9 +740,9 @@ fn run_dictation_worker(
             );
         }
 
-        // VAD endpoints rotate the ASR segment, but never end regular
-        // dictation. The user action owns the session lifecycle; endpointing
-        // is only an internal boundary needed by the streaming engine.
+        // A fixed-window boundary rotates regular Dictation; a clean VAD
+        // endpoint rotates long transcription. Neither boundary ends the
+        // worker: the user action owns the session lifecycle.
         if should_stop_dictation_worker(
             endpointed,
             state.stop_requested.load(Ordering::SeqCst),

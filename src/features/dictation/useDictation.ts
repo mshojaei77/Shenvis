@@ -11,7 +11,6 @@ import type { DictationMode, DictationState } from "../../lib/types";
 
 export interface DeviceLevel {
   rms: number;
-  vadProb: number;
 }
 
 export interface DictationError {
@@ -53,6 +52,10 @@ export function useDictation() {
           }
           break;
         case "partial":
+          // A fixed-window rollover starts a fresh realtime hypothesis. Do
+          // not leave the previous internal segment displayed as the final
+          // Dictation result while the user is still speaking.
+          setFinalText("");
           setPartialText(event.payload.text);
           break;
         case "final":

@@ -751,11 +751,6 @@ button:disabled {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.level-card.is-speaking {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 0 0 1px var(--accent-soft), 0 10px 30px rgba(20, 184, 166, 0.1);
-}
-
 .level-header {
   display: flex;
   justify-content: space-between;
@@ -770,14 +765,12 @@ button:disabled {
   gap: 10px;
 }
 
-.level-kicker,
-.vad-label {
+.level-kicker {
   font-size: 13px;
   color: var(--text-dim);
 }
 
-.level-value,
-.vad-value {
+.level-value {
   font-family: var(--mono);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -799,15 +792,6 @@ button:disabled {
   border-radius: 50%;
   background: var(--text-dim);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--text-dim) 12%, transparent);
-}
-
-.is-speaking .level-status {
-  color: var(--accent);
-}
-
-.is-speaking .level-status-dot {
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
 .level-track {
@@ -835,34 +819,9 @@ button:disabled {
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
-.vad-row {
-  display: grid;
-  grid-template-columns: 32px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  margin-top: 13px;
-}
-
-.level-track-vad {
-  height: 5px;
-  background: var(--bg-hover);
-}
-
-.vad-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--text-dim);
-  transition: width 0.12s ease-out, background-color 0.2s ease;
-}
-
-.is-speaking .vad-fill {
-  background: var(--accent);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .level-card,
-  .level-fill,
-  .vad-fill {
+  .level-fill {
     transition: none;
   }
 }

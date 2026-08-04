@@ -82,7 +82,8 @@ pub struct HistoryChangedPayload {
 #[serde(rename_all = "camelCase")]
 pub struct DeviceLevelPayload {
     pub rms: f32,
-    pub vad_prob: f32,
+    /// `None` when the active workflow deliberately does not use VAD.
+    pub vad_prob: Option<f32>,
 }
 
 #[cfg(test)]
@@ -120,7 +121,7 @@ mod tests {
     fn device_level_payload_is_camel_case() {
         let p = DeviceLevelPayload {
             rms: 0.25,
-            vad_prob: 0.8,
+            vad_prob: Some(0.8),
         };
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains("\"vadProb\":0.8"));

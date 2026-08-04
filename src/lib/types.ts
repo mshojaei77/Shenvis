@@ -192,7 +192,7 @@ export interface HistoryChangedPayload {
 
 export interface DeviceLevelPayload {
   rms: number;
-  vadProb: number;
+  vadProb?: number | null;
 }
 
 /** Why the energy VAD is active instead of Silero (serde-tagged from Rust). */
