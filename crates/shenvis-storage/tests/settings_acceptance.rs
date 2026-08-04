@@ -243,8 +243,8 @@ fn older_settings_migrate() {
     assert_eq!(loaded.settings.gain, GainSetting::Neutral);
     assert!(loaded.warning().unwrap().contains("migrated"));
 
-    // Re-saving stamps the current version so the migration runs once.
-    store.save(&loaded.settings).unwrap();
+    // Startup persistence stamps the current version so the migration runs once.
+    store.persist_migration(&loaded).unwrap();
     assert_eq!(store.stored_version().unwrap(), Some(SETTINGS_VERSION));
     assert_eq!(store.load().unwrap().origin, SettingsOrigin::Stored);
 }

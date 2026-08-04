@@ -24,6 +24,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   toggleHotkey: "",
   inputDevice: null,
   gain: { mode: "neutral" },
+  detectionPreset: "balanced",
+  pausePreset: "balanced",
 };
 
 type TabId = "dictation" | "settings" | "history" | "models" | "diagnostics";

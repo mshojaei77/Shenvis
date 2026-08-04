@@ -9,6 +9,7 @@ import type {
   AppStatus,
   DeviceInfo,
   DictationMode,
+  EndpointDiagnostics,
   ModelCard,
   ModelInfo,
   TranscriptRecord,
@@ -161,6 +162,21 @@ export function getVadDiagnostics(): Promise<VadDiagnostics | null> {
   );
 }
 
+/** Resolved endpointing presets (TODO #79). */
+export function getEndpointDiagnostics(): Promise<EndpointDiagnostics> {
+  return guarded<EndpointDiagnostics>(
+    () => invoke<EndpointDiagnostics>("get_endpoint_diagnostics"),
+    {
+      detectionPreset: "balanced",
+      pausePreset: "balanced",
+      minSpeechMs: 250,
+      minSilenceMs: 600,
+      maxUtteranceMs: 30000,
+      preRollMs: 200,
+    },
+  );
+}
+
 export function getSettings(): Promise<AppSettings> {
   return guarded<AppSettings>(() => invoke<AppSettings>("get_settings"), {
     theme: "dark",
@@ -174,6 +190,8 @@ export function getSettings(): Promise<AppSettings> {
     toggleHotkey: "",
     inputDevice: null,
     gain: { mode: "neutral" },
+    detectionPreset: "balanced",
+    pausePreset: "balanced",
   });
 }
 
@@ -208,6 +226,8 @@ export function getDefaultSettings(): Promise<AppSettings> {
     toggleHotkey: "Ctrl+Shift+Alt+Space",
     inputDevice: null,
     gain: { mode: "neutral" },
+    detectionPreset: "balanced",
+    pausePreset: "balanced",
   });
 }
 

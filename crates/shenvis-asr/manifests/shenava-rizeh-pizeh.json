@@ -26,11 +26,6 @@
    "path": "preprocessor.json",
    "sizeBytes": 1057,
    "sha256": "37eb082f1b1de4b01e27511d37c6f461133318ea64ddf829865a18a015bc8a25"
-  },
-  {
-   "path": "export_manifest.json",
-   "sizeBytes": 2218,
-   "sha256": "11b60ec28a30065749281c6cad4de403f9e3da2ccfcc5ab5bc4507439c78b012"
   }
  ]
 }

@@ -197,6 +197,18 @@ impl SettingsStore {
         }
     }
 
+    /// Persist a successfully loaded migration so it is only reported once.
+    ///
+    /// Loading remains read-only for callers that need to inspect settings, while
+    /// startup callers can explicitly commit the migrated document after they
+    /// have accepted the loaded values.
+    pub fn persist_migration(&mut self, loaded: &LoadedSettings) -> Result<(), SettingsError> {
+        if matches!(loaded.origin, SettingsOrigin::Migrated { .. }) {
+            self.save(&loaded.settings)?;
+        }
+        Ok(())
+    }
+
     /// Validate then commit in one transaction.
     ///
     /// Validation runs **before** the transaction opens, so a rejected document
@@ -336,9 +348,8 @@ fn decode(version: u32, document: &str) -> Result<Decoded, Vec<SettingsIssue>> {
 
 /// Bring an older document up to [`SETTINGS_VERSION`].
 ///
-/// v1 → v2: added `inputDevice` (null) and `gain` (neutral). Both have serde
-/// defaults, so the migration is explicit only to keep the chain auditable and
-/// to fail loudly on a version we have no path for.
+/// v1 → v2: added `inputDevice` (null) and `gain` (neutral).
+/// v2 → v3: added the balanced endpoint preset IDs.
 pub fn migrate(
     from: u32,
     mut value: serde_json::Value,
@@ -361,6 +372,15 @@ pub fn migrate(
                         .or_insert(serde_json::json!({ "mode": "neutral" }));
                 }
                 version = 2;
+            }
+            2 => {
+                if let Some(obj) = value.as_object_mut() {
+                    obj.entry("detectionPreset")
+                        .or_insert(serde_json::json!("balanced"));
+                    obj.entry("pausePreset")
+                        .or_insert(serde_json::json!("balanced"));
+                }
+                version = 3;
             }
             other => {
                 // Unreachable today: every version below SETTINGS_VERSION has an
@@ -419,6 +439,12 @@ fn deserialise_with_field_recovery(value: serde_json::Value) -> (AppSettings, Ve
         ("toggleHotkey", |v| v.is_string()),
         ("snippets", |v| v.is_object()),
         ("inputDevice", |v| v.is_string() || v.is_null()),
+        ("detectionPreset", |v| {
+            serde_json::from_value::<shenvis_core::settings::DetectionPreset>(v.clone()).is_ok()
+        }),
+        ("pausePreset", |v| {
+            serde_json::from_value::<shenvis_core::settings::PausePreset>(v.clone()).is_ok()
+        }),
     ];
 
     for (field, ok) in probes {

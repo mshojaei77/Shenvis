@@ -7,6 +7,7 @@
 
 pub mod engine;
 pub mod models;
+pub mod partial_stabilize;
 pub mod shenava;
 
 #[cfg(feature = "vosk")]

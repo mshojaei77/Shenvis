@@ -14,6 +14,7 @@ rodio.workspace = true
 rubato.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+shenvis-core = { path = "../shenvis-core" }
 thiserror.workspace = true
 
 [features]

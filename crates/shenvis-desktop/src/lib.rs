@@ -26,6 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use ringbuf::traits::Consumer;
+use serde::Serialize;
 use shenvis_asr::engine::AsrEngine;
 use shenvis_asr::shenava::ModelService;
 use shenvis_audio::capture::{list_devices, DeviceInfo};
@@ -50,7 +51,7 @@ use shenvis_nlp::raw::RawTranscript;
 use shenvis_platform::insert::ClipboardFirstInserter;
 use shenvis_storage::history::{HistoryStore, TranscriptRecord};
 use shenvis_storage::registry::{catalogue, RegistryModel};
-use shenvis_storage::{LoadedSettings, SettingsStore};
+use shenvis_storage::{LoadedSettings, SettingsOrigin, SettingsStore};
 
 /// Managed application state. Shared with worker threads via `Arc`.
 pub struct AppState {
@@ -196,15 +197,14 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     // Track the device name we're currently using so hot-plug recovery can
     // report what changed without re-reading settings (which may have been
     // updated while dictation was running).
-    let mut active_device_name: Option<String> = None;
-
-    // Use the *persisted* device and gain, so a restart keeps dictating through
-    // the microphone the user chose. An absent saved device degrades to the
-    // default rather than blocking dictation, and the preference is left intact
-    // so it is honoured again when the device returns.
-    let (device_pref, gain_pref) = {
+    let (device_pref, gain_pref, detection_preset, pause_preset) = {
         let s = state.settings.read().unwrap();
-        (s.input_device.clone(), s.gain)
+        (
+            s.input_device.clone(),
+            s.gain,
+            s.detection_preset,
+            s.pause_preset,
+        )
     };
     let input_gain = shenvis_audio::InputGain::new(match gain_pref {
         GainSetting::Neutral => shenvis_audio::GainMode::Neutral,
@@ -212,47 +212,40 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
         GainSetting::Manual(f) => shenvis_audio::GainMode::Manual(f),
     });
 
-    // Helper to open a capture stream and build a resampler. Returns the
-    // stream, error receiver, sample rate, opened-device info, and resampler.
-    // Used both for initial open and hot-plug recovery (TODO 63).
-    let open_capture = |pref: Option<&str>,
-                        prod: HeapProd<f32>|
-     -> Result<
-        (
-            cpal::Stream,
-            std::sync::mpsc::Receiver<shenvis_audio::capture::CaptureError>,
-            u32,
-            shenvis_audio::capture::OpenedDevice,
-            Resampler16k,
-            usize,
-        ),
-        String,
-    > {
-        let (stream, err_rx, sample_rate, opened) =
-            shenvis_audio::capture::open_capture_stream_with_fallback(pref, prod)
-                .map_err(|e| e.to_string())?;
-        let chunk = (sample_rate as usize) / 50;
-        let resampler =
-            Resampler16k::new(sample_rate as usize, chunk).map_err(|e| e.to_string())?;
-        Ok((stream, err_rx, sample_rate, opened, resampler, chunk))
+    // Open the initial capture stream. On hot-plug recovery (TODO 63), this
+    // same pattern is repeated inline in the error handler below.
+    let capture_result =
+        shenvis_audio::capture::open_capture_stream_with_fallback(device_pref.as_deref(), producer);
+    let (mut stream, mut err_rx, sample_rate, opened) = match capture_result {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = app.emit(
+                EVENT_ERROR,
+                ErrorPayload {
+                    code: "capture.open".into(),
+                    message: e.to_string(),
+                },
+            );
+            finish_session(&state, &app);
+            return;
+        }
     };
-
-    let (mut stream, mut err_rx, mut sample_rate, opened, mut resampler, mut chunk_size) =
-        match open_capture(device_pref.as_deref(), producer) {
-            Ok(v) => v,
-            Err(e) => {
-                let _ = app.emit(
-                    EVENT_ERROR,
-                    ErrorPayload {
-                        code: "capture.open".into(),
-                        message: e,
-                    },
-                );
-                finish_session(&state, &app);
-                return;
-            }
-        };
-    active_device_name = Some(opened.name.clone());
+    let mut chunk_size = (sample_rate as usize) / 50;
+    let mut resampler = match Resampler16k::new(sample_rate as usize, chunk_size) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = app.emit(
+                EVENT_ERROR,
+                ErrorPayload {
+                    code: "resample.init".into(),
+                    message: e,
+                },
+            );
+            finish_session(&state, &app);
+            return;
+        }
+    };
+    let mut active_device_name = Some(opened.name.clone());
     if opened.fell_back {
         // Report the substitution without touching the stored preference.
         let _ = app.emit(
@@ -287,8 +280,10 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
     };
     let mut vad_latency = vad_backend::LatencyStats::default();
     // Respect the engine's fixed-input limit (Shenava: 2005 mel frames ~= 20 s)
-    // so a long utterance is endpointed instead of silently truncated.
-    let mut endpoint_config = EndpointConfig::default();
+    // so a long utterance is endpointed instead of silently truncated. The
+    // detection/pause presets (TODO 79) resolve to concrete timings; the hard
+    // cap is applied on top so no preset can exceed the engine's input window.
+    let mut endpoint_config = EndpointConfig::from_presets(detection_preset, pause_preset);
     endpoint_config.max_utterance_ms = engine_discovery::cap_utterance_ms(
         endpoint_config.max_utterance_ms,
         engine.max_utterance_ms(),
@@ -313,7 +308,9 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
 
     let mut pending: Vec<f32> = Vec::with_capacity(chunk_size * 2);
     let mut buf = vec![0.0f32; 4096];
-    let mut last_partial: Option<String> = None;
+    // Stabilise partial hypotheses so only the uncertain suffix changes
+    // (TODO 110): the confirmed prefix is never rewritten once shown.
+    let mut partial_stabilizer = shenvis_asr::partial_stabilize::PartialStabilizer::new();
     // The VAD consumes fixed 512-sample (32 ms) frames at 16 kHz, so resampled
     // audio is accumulated here rather than fed in resampler-sized blocks.
     let mut vad_pending: Vec<f32> = Vec::with_capacity(FRAME_SAMPLES * 2);
@@ -358,37 +355,55 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
 
                     // Reopen on the system default (no preference) so we always
                     // get a working device. The saved pref stays untouched.
-                    match open_capture(None, new_producer) {
-                        Ok((new_stream, new_err_rx, new_rate, new_opened, new_resampler, new_chunk)) => {
-                            let new_device = new_opened.name.clone();
-                            active_device_name = Some(new_device.clone());
-                            stream = new_stream;
-                            err_rx = new_err_rx;
-                            sample_rate = new_rate;
-                            resampler = new_resampler;
-                            chunk_size = new_chunk;
-                            consumer = new_consumer;
-                            // Drain any stale samples from the old ring that may
-                            // still be in the pending buffer — they belong to the
-                            // dead device and would corrupt the new stream's audio.
-                            pending.clear();
-                            vad_pending.clear();
+                    let reopen = shenvis_audio::capture::open_capture_stream_with_fallback(
+                        None,
+                        new_producer,
+                    );
+                    match reopen {
+                        Ok((new_stream, new_err_rx, new_rate, new_opened)) => {
+                            let new_chunk = (new_rate as usize) / 50;
+                            match Resampler16k::new(new_rate as usize, new_chunk) {
+                                Ok(new_resampler) => {
+                                    let new_device = new_opened.name.clone();
+                                    active_device_name = Some(new_device.clone());
+                                    stream = new_stream;
+                                    err_rx = new_err_rx;
+                                    resampler = new_resampler;
+                                    chunk_size = new_chunk;
+                                    consumer = new_consumer;
+                                    // Drain stale samples from the old ring —
+                                    // they belong to the dead device.
+                                    pending.clear();
+                                    vad_pending.clear();
 
-                            let _ = app.emit(
-                                EVENT_ERROR,
-                                ErrorPayload {
-                                    code: "capture.hotplugRecovery".into(),
-                                    message: format!(
-                                        "microphone {:?} disconnected; switched to {:?}. Your saved preference is unchanged.",
-                                        lost_device, new_device
-                                    ),
-                                },
-                            );
-                            // Continue listening on the new device.
-                            continue 'listen;
+                                    let _ = app.emit(
+                                        EVENT_ERROR,
+                                        ErrorPayload {
+                                            code: "capture.hotplugRecovery".into(),
+                                            message: format!(
+                                                "microphone {:?} disconnected; switched to {:?}. Your saved preference is unchanged.",
+                                                lost_device, new_device
+                                            ),
+                                        },
+                                    );
+                                    continue 'listen;
+                                }
+                                Err(resample_err) => {
+                                    let _ = app.emit(
+                                        EVENT_ERROR,
+                                        ErrorPayload {
+                                            code: "capture.hotplugFailed".into(),
+                                            message: format!(
+                                                "microphone {:?} disconnected but resampler init failed: {}",
+                                                lost_device, resample_err
+                                            ),
+                                        },
+                                    );
+                                    break 'listen;
+                                }
+                            }
                         }
                         Err(reopen_err) => {
-                            // Could not recover — no input device available at all.
                             let _ = app.emit(
                                 EVENT_ERROR,
                                 ErrorPayload {
@@ -535,9 +550,11 @@ fn run_dictation_worker(app: AppHandle, state: Arc<AppState>, mode: DictationMod
             }
 
             if let Some(partial) = engine.partial_result() {
-                if last_partial.as_deref() != Some(partial.as_str()) {
-                    last_partial = Some(partial.clone());
-                    let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: partial });
+                // Only emit when the visible text actually changed; the
+                // stabiliser suppresses no-ops and holds revisions of the
+                // confirmed prefix so the transcript does not flicker.
+                if let Some(stabilized) = partial_stabilizer.stabilize(&partial) {
+                    let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: stabilized });
                 }
             }
 
@@ -734,7 +751,7 @@ fn active_install(state: State<'_, Arc<AppState>>) -> Option<String> {
 /// Start downloading `id`, reporting progress as `model-progress` events.
 ///
 /// Returns immediately: the download runs on a worker thread so the UI stays
-/// responsive through a 59 MB fetch. Refuses a second concurrent install, since
+/// responsive through a model fetch. Refuses a second concurrent install, since
 /// two would race on the same staging directory.
 #[cfg(feature = "download")]
 #[tauri::command]
@@ -931,6 +948,46 @@ fn activate_model(
 #[tauri::command]
 fn get_vad_diagnostics(state: State<'_, Arc<AppState>>) -> Option<vad_backend::VadDiagnostics> {
     state.vad_diagnostics.get()
+}
+
+/// Resolved endpointing presets (TODO 79) for the Diagnostics screen.
+///
+/// The persisted settings carry only the preset IDs; this resolves them to the
+/// concrete timings the dictation worker uses, so the UI can show exactly what
+/// will be applied. `max_utterance_ms` reflects the engine cap as well.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EndpointDiagnostics {
+    /// Stored preset ID: `conservative` | `balanced` | `sensitive`.
+    pub detection_preset: String,
+    /// Stored preset ID: `fast` | `balanced` | `patient`.
+    pub pause_preset: String,
+    pub min_speech_ms: u64,
+    pub min_silence_ms: u64,
+    pub max_utterance_ms: u64,
+    pub pre_roll_ms: u64,
+}
+
+#[tauri::command]
+fn get_endpoint_diagnostics(state: State<'_, Arc<AppState>>) -> EndpointDiagnostics {
+    let settings = state.settings.read().unwrap().clone();
+    let mut config = EndpointConfig::from_presets(settings.detection_preset, settings.pause_preset);
+    // Same cap the worker applies: a preset must not exceed the engine window.
+    let engine_limit = state
+        .engine
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|e| e.max_utterance_ms());
+    config.max_utterance_ms = engine_discovery::cap_utterance_ms(config.max_utterance_ms, engine_limit);
+    EndpointDiagnostics {
+        detection_preset: format!("{:?}", settings.detection_preset).to_lowercase(),
+        pause_preset: format!("{:?}", settings.pause_preset).to_lowercase(),
+        min_speech_ms: config.min_speech_ms,
+        min_silence_ms: config.min_silence_ms,
+        max_utterance_ms: config.max_utterance_ms,
+        pre_roll_ms: config.pre_roll_ms,
+    }
 }
 
 #[tauri::command]
@@ -1393,7 +1450,7 @@ pub fn run() {
     // from this document, so loading it after constructing services would mean
     // starting on defaults and reconfiguring — visibly, on every launch.
     let db = database_path();
-    let settings_store = SettingsStore::open(&db).expect("open settings db");
+    let mut settings_store = SettingsStore::open(&db).expect("open settings db");
     let loaded = settings_store.load().unwrap_or_else(|e| {
         // A store that cannot even be read must not stop the app from starting.
         eprintln!("[shenvis] settings unreadable ({e}); starting with defaults");
@@ -1403,6 +1460,11 @@ pub fn run() {
             issues: Vec::new(),
         }
     });
+    if matches!(loaded.origin, SettingsOrigin::Migrated { .. }) {
+        if let Err(e) = settings_store.persist_migration(&loaded) {
+            eprintln!("[shenvis] could not persist migrated settings: {e}");
+        }
+    }
     if let Some(warning) = loaded.warning() {
         eprintln!("[shenvis] {warning}");
     }
@@ -1465,6 +1527,7 @@ pub fn run() {
             close_mic_test,
             mic_test_path,
             get_vad_diagnostics,
+            get_endpoint_diagnostics,
             get_settings,
             get_settings_warning,
             get_default_settings,
@@ -1487,7 +1550,12 @@ pub fn run() {
         .expect("error while building Shenvis")
         .run(|_app_handle, event| {
             // Keep running with the window hidden; the tray Quit item exits.
-            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+            // Tauri uses `code: None` for user-initiated exit requests and
+            // `Some(code)` for AppHandle::exit(), including the tray Quit item.
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_some() {
+                    return;
+                }
                 api.prevent_exit();
             }
         });

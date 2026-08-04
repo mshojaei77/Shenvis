@@ -470,7 +470,7 @@ impl ModelInstaller {
     /// repair only re-downloads what is actually broken.
     ///
     /// This is what makes "repair one corrupted 15 KB sidecar" cost 15 KB rather
-    /// than the full 59 MB: each candidate is accepted only if its size **and**
+    /// than re-downloading the full model: each candidate is accepted only if its size **and**
     /// SHA-256 match the manifest, so a corrupted or truncated file is never
     /// carried forward. Copy failures are ignored — the file simply gets
     /// downloaded, which is the pre-existing behaviour.

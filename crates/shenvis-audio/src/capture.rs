@@ -148,6 +148,15 @@ pub fn open_capture_stream(
     build_stream(device, producer)
 }
 
+/// Map a CPAL stream error to our typed variant so the worker can
+/// distinguish device disconnection from transient backend glitches (TODO 63).
+fn map_stream_error(err: cpal::StreamError) -> CaptureError {
+    match err {
+        cpal::StreamError::DeviceNotAvailable => CaptureError::DeviceDisconnected,
+        cpal::StreamError::BackendSpecific { err } => CaptureError::Cpal(err.to_string()),
+    }
+}
+
 /// Shared stream construction for both entry points.
 fn build_stream(
     device: cpal::Device,
@@ -162,15 +171,6 @@ fn build_stream(
 
     let (err_tx, err_rx) = channel();
     let mut producer = producer;
-
-    /// Map a CPAL stream error to our typed variant so the worker can
-    /// distinguish device disconnection from transient backend glitches.
-    fn map_stream_error(err: cpal::StreamError) -> CaptureError {
-        match err {
-            cpal::StreamError::DeviceNotAvailable => CaptureError::DeviceDisconnected,
-            cpal::StreamError::BackendSpecific { err } => CaptureError::Cpal(err.to_string()),
-        }
-    }
 
     let stream = match sample_format {
         cpal::SampleFormat::F32 => device
@@ -328,5 +328,31 @@ mod tests {
         assert!(!opened.fell_back);
         assert_eq!(opened.requested, None);
         drop(stream);
+    }
+
+    /// DeviceDisconnected maps from CPAL's DeviceNotAvailable so the worker
+    /// can distinguish hot-plug events from generic backend errors (TODO 63).
+    #[test]
+    fn device_not_available_maps_to_disconnected() {
+        let mapped = super::map_stream_error(cpal::StreamError::DeviceNotAvailable);
+        assert!(
+            matches!(mapped, CaptureError::DeviceDisconnected),
+            "DeviceNotAvailable must map to DeviceDisconnected, got {mapped:?}"
+        );
+    }
+
+    /// Backend-specific errors stay as Cpal strings, not DeviceDisconnected.
+    #[test]
+    fn backend_specific_maps_to_cpal() {
+        let err = cpal::StreamError::BackendSpecific {
+            err: cpal::BackendSpecificError {
+                description: "test error".into(),
+            },
+        };
+        let mapped = super::map_stream_error(err);
+        match mapped {
+            CaptureError::Cpal(msg) => assert!(msg.contains("test error")),
+            other => panic!("expected Cpal, got {other:?}"),
+        }
     }
 }

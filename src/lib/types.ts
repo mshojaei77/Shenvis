@@ -63,6 +63,9 @@ export interface AppSettings {
   inputDevice: string | null;
   /** Input gain policy (serde-tagged from Rust). */
   gain: GainSetting;
+  /** Endpointing preset IDs (TODO #79). */
+  detectionPreset: DetectionPreset;
+  pausePreset: PausePreset;
 }
 
 /** Mirrors `shenvis_core::settings::GainSetting`. */
@@ -70,6 +73,22 @@ export type GainSetting =
   | { mode: "neutral" }
   | { mode: "quiet" }
   | { mode: "manual"; value: number };
+
+/** Mirrors `shenvis_core::settings::DetectionPreset`. */
+export type DetectionPreset = "conservative" | "balanced" | "sensitive";
+
+/** Mirrors `shenvis_core::settings::PausePreset`. */
+export type PausePreset = "fast" | "balanced" | "patient";
+
+/** Resolved endpointing presets (TODO #79), from `get_endpoint_diagnostics`. */
+export interface EndpointDiagnostics {
+  detectionPreset: DetectionPreset;
+  pausePreset: PausePreset;
+  minSpeechMs: number;
+  minSilenceMs: number;
+  maxUtteranceMs: number;
+  preRollMs: number;
+}
 
 /** Mirrors `shenvis_desktop::model_manager::ModelCard`. */
 export interface ModelCard {

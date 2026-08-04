@@ -50,10 +50,10 @@ mod tests {
     }
 
     #[test]
-    fn catalogue_default_is_rizeh() {
+    fn catalogue_default_is_koochik() {
         let list = catalogue();
         let defaults: Vec<_> = list.iter().filter(|m| m.is_default).collect();
         assert_eq!(defaults.len(), 1);
-        assert_eq!(defaults[0].id, "shenava-rizeh");
+        assert_eq!(defaults[0].id, "shenava-koochik");
     }
 }

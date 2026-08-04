@@ -30,6 +30,8 @@ export interface ShenvisStrings {
   editBeforeInsert: string;
   speakNow: string;
   inputLevel: string;
+  speechDetected: string;
+  waitingForSpeech: string;
   // Onboarding
   dismiss: string;
   privacyCardTitle: string;
@@ -76,6 +78,14 @@ export interface ShenvisStrings {
   gainQuiet: string;
   gainManual: string;
   gainFactor: string;
+  // Endpointing presets (TODO 79)
+  detectionPreset: string;
+  pausePreset: string;
+  presetConservative: string;
+  presetBalanced: string;
+  presetSensitive: string;
+  presetFast: string;
+  presetPatient: string;
   hotkeyHint: string;
   searchSettings: string;
   noSettingsMatch: string;
@@ -162,6 +172,12 @@ export interface ShenvisStrings {
   vadInferenceLatency: string;
   vadFramesProcessed: string;
   vadNotMeasured: string;
+  // Endpointing diagnostics (TODO 79)
+  endpointPresets: string;
+  endpointMinSpeech: string;
+  endpointMinSilence: string;
+  endpointMaxUtterance: string;
+  endpointPreRoll: string;
   // Feedback
   inserted: string;
   undoDone: string;
@@ -201,6 +217,8 @@ export const fa: ShenvisStrings = {
   editBeforeInsert: "قبل از درج، متن را ویرایش کنید.",
   speakNow: "حالا صحبت کنید…",
   inputLevel: "سطح ورودی صدا",
+  speechDetected: "گفتار شناسایی شد",
+  waitingForSpeech: "در انتظار گفتار",
   dismiss: "رد کردن",
   privacyCardTitle: "حریم خصوصی آفلاین",
   privacyCardBody: "همه پردازش صدا روی همین دستگاه انجام می‌شود؛ هیچ صدایی به اینترنت ارسال نمی‌شود.",
@@ -244,6 +262,13 @@ export const fa: ShenvisStrings = {
   gainQuiet: "تقویت خودکار برای صدای کم",
   gainManual: "دستی",
   gainFactor: "ضریب (۰.۲۵ تا ۴)",
+  detectionPreset: "حساسیت تشخیص شروع گفتار",
+  pausePreset: "حساسیت مکث برای پایان‌دهی",
+  presetConservative: "محتاط (تشخیص آهسته، دقت بیشتر)",
+  presetBalanced: "متوازن",
+  presetSensitive: "حساس (تشخیص سریع، پایان‌دهی سریع‌تر)",
+  presetFast: "سریع (مکث کوتاه)",
+  presetPatient: "صبور (مکث طولانی)",
   hotkeyHint: "مثال: Ctrl+Shift+Space — میانبر باید حداقل یک کلید تغییردهنده داشته باشد.",
   searchSettings: "جست‌وجو در تنظیمات…",
   noSettingsMatch: "تنظیمی با این عبارت پیدا نشد.",
@@ -327,6 +352,11 @@ export const fa: ShenvisStrings = {
   vadInferenceLatency: "تأخیر استنتاج",
   vadFramesProcessed: "فریم‌های پردازش‌شده",
   vadNotMeasured: "هنوز اندازه‌گیری نشده است.",
+  endpointPresets: "پارامترهای پایان‌دهی (حل‌شده)",
+  endpointMinSpeech: "حداقل گفتار برای تشخیص شروع",
+  endpointMinSilence: "حداقل مکث برای پایان‌دهی",
+  endpointMaxUtterance: "حداکثر طول هر دیکته",
+  endpointPreRoll: "پیش‌ضبط",
   inserted: "متن درج شد",
   undoDone: "آخرین دیکته واگردانی شد",
   undoEmpty: "چیزی برای واگردانی وجود ندارد",
@@ -364,6 +394,8 @@ export const en: ShenvisStrings = {
   editBeforeInsert: "Edit the text before inserting it.",
   speakNow: "Speak now…",
   inputLevel: "Input level",
+  speechDetected: "Speech detected",
+  waitingForSpeech: "Waiting for speech",
   dismiss: "Dismiss",
   privacyCardTitle: "Offline privacy",
   privacyCardBody: "All speech processing happens on this device; nothing is ever sent to the internet.",
@@ -407,7 +439,14 @@ export const en: ShenvisStrings = {
   gainQuiet: "Auto boost for quiet mics",
   gainManual: "Manual",
   gainFactor: "Factor (0.25–4)",
-  hotkeyHint: "Example: Ctrl+Shift+Space — a shortcut needs at least one modifier.",
+  detectionPreset: "Speech onset sensitivity",
+  pausePreset: "Pause sensitivity",
+  presetConservative: "Conservative (slower, more accurate)",
+  presetBalanced: "Balanced",
+  presetSensitive: "Sensitive (fast onset, quicker commit)",
+  presetFast: "Fast (short pause)",
+  presetPatient: "Patient (long pause)",
+  hotkeyHint: "Example: Ctrl+Shift+Space — at least one modifier is required.",
   searchSettings: "Search settings…",
   noSettingsMatch: "No settings match that search.",
   resetDefaults: "Reset to defaults",
@@ -486,6 +525,11 @@ export const en: ShenvisStrings = {
   vadInferenceLatency: "Inference latency",
   vadFramesProcessed: "Frames processed",
   vadNotMeasured: "Not measured yet.",
+  endpointPresets: "Endpointing (resolved)",
+  endpointMinSpeech: "Min speech to start",
+  endpointMinSilence: "Min pause to commit",
+  endpointMaxUtterance: "Max utterance",
+  endpointPreRoll: "Pre-roll",
   inserted: "Text inserted",
   undoDone: "Last dictation undone",
   undoEmpty: "Nothing to undo",

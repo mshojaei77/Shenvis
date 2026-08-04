@@ -80,7 +80,7 @@ impl ModelService {
         &self.installer
     }
 
-    /// Default model id for new installs (first manifest = Rizeh).
+    /// Default model id for new installs (first manifest = Koochik).
     pub fn default_model_id(&self) -> String {
         all_manifests()
             .first()
@@ -273,18 +273,18 @@ mod tests {
     }
 
     #[test]
-    fn default_model_is_rizeh_and_flagged_once() {
+    fn default_model_is_koochik_and_flagged_once() {
         let root = tmp_root("default");
         let svc = ModelService::new(&root);
-        assert_eq!(svc.default_model_id(), "shenava-rizeh");
+        assert_eq!(svc.default_model_id(), "shenava-koochik");
         let defaults: Vec<_> = svc
             .list(false)
             .into_iter()
             .filter(|e| e.is_default)
             .collect();
         assert_eq!(defaults.len(), 1);
-        assert_eq!(defaults[0].id, "shenava-rizeh");
-        assert_eq!(defaults[0].size_label, "59 MB");
+        assert_eq!(defaults[0].id, "shenava-koochik");
+        assert_eq!(defaults[0].size_label, "230 MB");
         let _ = std::fs::remove_dir_all(&root);
     }
 

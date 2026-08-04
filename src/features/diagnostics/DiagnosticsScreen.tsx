@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { getAppStatus, getDevices, getVadDiagnostics } from "../../lib/ipc";
+import {
+  getAppStatus,
+  getDevices,
+  getEndpointDiagnostics,
+  getVadDiagnostics,
+} from "../../lib/ipc";
 import { appendLogEntry, useShenvisEvents } from "../../lib/events";
 import type { ShenvisLogEntry } from "../../lib/events";
-import type { AppStatus, DeviceInfo, VadDiagnostics } from "../../lib/types";
+import type {
+  AppStatus,
+  DeviceInfo,
+  EndpointDiagnostics,
+  VadDiagnostics,
+} from "../../lib/types";
 import type { ShenvisStrings } from "../../i18n/strings";
 import EventLog from "../../components/EventLog";
 import StatusPill from "../../components/StatusPill";
@@ -15,6 +25,7 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [vad, setVad] = useState<VadDiagnostics | null>(null);
+  const [endpoint, setEndpoint] = useState<EndpointDiagnostics | null>(null);
   const [log, setLog] = useState<ShenvisLogEntry[]>([]);
 
   useEffect(() => {
@@ -23,6 +34,8 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
     // The worker publishes VAD diagnostics while listening, so poll rather than
     // reading once: latency percentiles only exist after frames have run.
     void getVadDiagnostics().then(setVad);
+    // Endpoint presets resolve from settings, so one read is enough.
+    void getEndpointDiagnostics().then(setEndpoint);
     const timer = window.setInterval(() => {
       void getVadDiagnostics().then(setVad);
     }, 1000);
@@ -176,6 +189,48 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
       </div>
 
       <div className="card settings-card">
+        <h2 className="card-title">{t.endpointPresets}</h2>
+        {endpoint === null ? (
+          <p className="empty-note">…</p>
+        ) : (
+          <div className="diag-grid">
+            <div className="setting-row">
+              <span className="setting-label">{t.detectionPreset}</span>
+              <span className="setting-value">{presetLabel(endpoint.detectionPreset, t)}</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.pausePreset}</span>
+              <span className="setting-value">{presetLabel(endpoint.pausePreset, t)}</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.endpointMinSpeech}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {endpoint.minSpeechMs} ms
+              </code>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.endpointMinSilence}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {endpoint.minSilenceMs} ms
+              </code>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.endpointMaxUtterance}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {endpoint.maxUtteranceMs} ms
+              </code>
+            </div>
+            <div className="setting-row">
+              <span className="setting-label">{t.endpointPreRoll}</span>
+              <code className="hotkey-chip" dir="ltr">
+                {endpoint.preRollMs} ms
+              </code>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="card settings-card">
         <div className="screen-header">
           <h2 className="card-title">{t.eventLog}</h2>
         </div>
@@ -183,4 +238,24 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
       </div>
     </div>
   );
+}
+
+/** Human label for a preset ID; falls back to the raw ID. */
+function presetLabel(
+  preset: EndpointDiagnostics["detectionPreset"] | EndpointDiagnostics["pausePreset"],
+  t: ShenvisStrings,
+): string {
+  switch (preset) {
+    case "conservative":
+      return t.presetConservative;
+    case "sensitive":
+      return t.presetSensitive;
+    case "fast":
+      return t.presetFast;
+    case "patient":
+      return t.presetPatient;
+    case "balanced":
+    default:
+      return t.presetBalanced;
+  }
 }

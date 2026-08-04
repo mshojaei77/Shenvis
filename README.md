@@ -11,8 +11,10 @@ via ONNX Runtime; the app never phones home.
 
 ## Screenshots
 
-<!-- TODO: add screenshots when UI stabilises past 0.2 alpha -->
-*No screenshots yet — the UI is still in active development.*
+The desktop UI is still changing during the 0.2 alpha, so release screenshots are
+maintained with release notes rather than committed as unstable product assets.
+The current screens are Dictation, History, Models, Settings, and Diagnostics;
+run `pnpm tauri dev` to preview them locally.
 
 ## Privacy contract
 
@@ -54,7 +56,7 @@ Verify the SHA-256 checksum against the published hash before installing.
 - **Linux (X11):** `webkit2gtk-4.1`, GTK3, libsoup3, librsvg, AppIndicator
 - **Linux (Wayland):** Same as X11 + `xdg-desktop-portal`
 
-After installation, launch Shenvis and download the **Shenava Rizeh** model from the
+After installation, launch Shenvis and download the **Shenava Koochik** model from the
 Models screen. No developer tools or internet connection are needed after the model is
 installed.
 
@@ -79,7 +81,7 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
-Release artifacts are produced in `src-tauri/target/release/bundle/`.
+Release artifacts are produced in `crates/shenvis-desktop/target/release/bundle/`.
 
 ### Test and lint
 
@@ -88,7 +90,7 @@ Release artifacts are produced in `src-tauri/target/release/bundle/`.
 cargo test --workspace
 cargo clippy --workspace -- -D warnings
 cargo fmt --check
-cargo deny check
+cargo deny check  # install cargo-deny separately; it is not vendored here
 
 # Frontend
 pnpm typecheck
@@ -97,7 +99,10 @@ pnpm audit
 ```
 
 All checks must pass before merging. CI runs the same commands on Windows, macOS, and
-Linux.
+Linux. `cargo-deny-0.20.2` and `cargo-deny.tar.gz` are intentionally not committed or
+vendored: cargo-deny is a development-time dependency, not an application runtime
+dependency. The checked-in `deny.toml` is the reproducible policy consumed by the
+installed tool.
 
 ## Architecture
 
@@ -128,7 +133,7 @@ settings, and diagnostics.
 
 Shenvis ships **no models**. You download them separately from the Models screen.
 
-The default recommended model, **Shenava Rizeh**, is licensed under
+The default recommended model, **Shenava Koochik**, is licensed under
 **CC-BY-NC-SA 4.0** (non-commercial). Commercial use requires a separate licence from
 the model author. Other available models may have different terms.
 

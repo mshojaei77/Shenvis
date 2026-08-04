@@ -24,7 +24,17 @@ impl AppStatus {
             engine_name: "none".to_string(),
             privacy_mode: "local-only".to_string(),
             network_locked: true,
-            mode: DictationMode::Hold,
+            mode: DictationMode::Toggle,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_status_uses_toggle_dictation() {
+        assert_eq!(AppStatus::default_status().mode, DictationMode::Toggle);
     }
 }

@@ -44,8 +44,12 @@ export default function DictationScreen({ strings: t }: DictationScreenProps) {
 
   const busy = dict.state === "processing" || dict.state === "committing";
   const listening = dict.state === "listening";
-  const levelPct = dict.deviceLevel === null ? 0 : Math.min(100, Math.max(0, dict.deviceLevel.rms * 100));
-  const vadPct = dict.deviceLevel === null ? 0 : Math.min(100, Math.max(0, dict.deviceLevel.vadProb * 100));
+  const rms = dict.deviceLevel?.rms ?? 0;
+  const levelDb = rms > 0 ? Math.max(-60, 20 * Math.log10(rms)) : -60;
+  const levelPct = Math.min(100, Math.max(0, ((levelDb + 60) / 60) * 100));
+  const vadPct = Math.min(100, Math.max(0, (dict.deviceLevel?.vadProb ?? 0) * 100));
+  const speechDetected = vadPct >= 50;
+  const levelLabel = levelDb <= -59.5 ? "−∞ dBFS" : `${Math.round(levelDb)} dBFS`;
 
   const hint = listening
     ? dict.mode === "hold"
@@ -76,13 +80,42 @@ export default function DictationScreen({ strings: t }: DictationScreenProps) {
       </div>
 
       {listening && (
-        <div className="card level-card">
-          <div className="level-labels">
-            <span>{t.inputLevel}</span>
-            <span dir="ltr">VAD {Math.round(vadPct)}%</span>
+        <div className={`card level-card${speechDetected ? " is-speaking" : ""}`}>
+          <div className="level-header">
+            <div className="level-title-group">
+              <span className="level-kicker">{t.inputLevel}</span>
+              <strong className="level-value" dir="ltr">{levelLabel}</strong>
+            </div>
+            <span className="level-status">
+              <span className="level-status-dot" aria-hidden="true" />
+              {speechDetected ? t.speechDetected : t.waitingForSpeech}
+            </span>
           </div>
-          <div className="level-track">
+
+          <div
+            className="level-track level-track-input"
+            role="meter"
+            aria-label={t.inputLevel}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(levelPct)}
+          >
             <div className="level-fill" style={{ width: `${levelPct}%` }} />
+          </div>
+
+          <div className="vad-row">
+            <span className="vad-label" dir="ltr">VAD</span>
+            <div
+              className="level-track level-track-vad"
+              role="meter"
+              aria-label="VAD"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(vadPct)}
+            >
+              <div className="vad-fill" style={{ width: `${vadPct}%` }} />
+            </div>
+            <span className="vad-value" dir="ltr">{Math.round(vadPct)}%</span>
           </div>
         </div>
       )}

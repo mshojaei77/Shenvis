@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AppSettings, DeviceInfo } from "../../lib/types";
+import type {
+  AppSettings,
+  DetectionPreset,
+  DeviceInfo,
+  PausePreset,
+} from "../../lib/types";
 import { getAppStatus, getDefaultSettings, getDevices, setSettings } from "../../lib/ipc";
 import type { ShenvisStrings } from "../../i18n/strings";
 import MicTestDialog from "./MicTestDialog";
@@ -376,6 +381,42 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
             />
           </div>
         )}
+
+        <div className="setting-row">
+          <label className="setting-label" htmlFor="setting-detection-preset">
+            {t.detectionPreset}
+          </label>
+          <select
+            id="setting-detection-preset"
+            className="select"
+            value={draft.detectionPreset}
+            onChange={(event) =>
+              patch({ detectionPreset: event.currentTarget.value as DetectionPreset })
+            }
+          >
+            <option value="conservative">{t.presetConservative}</option>
+            <option value="balanced">{t.presetBalanced}</option>
+            <option value="sensitive">{t.presetSensitive}</option>
+          </select>
+        </div>
+
+        <div className="setting-row">
+          <label className="setting-label" htmlFor="setting-pause-preset">
+            {t.pausePreset}
+          </label>
+          <select
+            id="setting-pause-preset"
+            className="select"
+            value={draft.pausePreset}
+            onChange={(event) =>
+              patch({ pausePreset: event.currentTarget.value as PausePreset })
+            }
+          >
+            <option value="fast">{t.presetFast}</option>
+            <option value="balanced">{t.presetBalanced}</option>
+            <option value="patient">{t.presetPatient}</option>
+          </select>
+        </div>
 
         {/* The test uses the *saved* device and gain, so it verifies what
             dictation will actually do — not the unsaved draft above. */}

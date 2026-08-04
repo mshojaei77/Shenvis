@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashMap};
 ///
 /// Bump when a field is added, removed, or changes meaning, and extend
 /// `shenvis_storage::settings::migrate`.
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -50,6 +50,27 @@ impl Language {
             "ltr"
         }
     }
+}
+
+/// How quickly the VAD accepts speech onset. These IDs are persisted so the
+/// user-facing preset remains stable even when the resolved timings evolve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DetectionPreset {
+    Conservative,
+    #[default]
+    Balanced,
+    Sensitive,
+}
+
+/// How much trailing silence is required before an utterance is committed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PausePreset {
+    Fast,
+    #[default]
+    Balanced,
+    Patient,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -101,6 +122,11 @@ pub struct AppSettings {
     /// Input gain policy applied to recording and dictation.
     #[serde(default)]
     pub gain: GainSetting,
+    /// Persisted endpointing preset IDs (TODO 79).
+    #[serde(default)]
+    pub detection_preset: DetectionPreset,
+    #[serde(default)]
+    pub pause_preset: PausePreset,
     /// Fields written by a newer build.
     ///
     /// Kept verbatim so a downgrade does not silently delete a newer version's
@@ -126,6 +152,8 @@ impl Default for AppSettings {
             toggle_hotkey: "Ctrl+Shift+Alt+Space".to_string(),
             input_device: None,
             gain: GainSetting::Neutral,
+            detection_preset: DetectionPreset::Balanced,
+            pause_preset: PausePreset::Balanced,
             unknown: BTreeMap::new(),
         }
     }
@@ -263,6 +291,13 @@ mod tests {
         let json = serde_json::to_string(&s).unwrap();
         let back: AppSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(s, back);
+    }
+
+    #[test]
+    fn endpoint_preset_ids_are_persisted_with_balanced_defaults() {
+        let value = serde_json::to_value(AppSettings::default()).unwrap();
+        assert_eq!(value["detectionPreset"], "balanced");
+        assert_eq!(value["pausePreset"], "balanced");
     }
 
     #[test]

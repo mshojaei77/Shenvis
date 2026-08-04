@@ -2,7 +2,7 @@
 # Live Step 2 acceptance: install Shenava from Hugging Face into an empty
 # models root, then run the four destructive checks.
 #
-# This talks to the real network and downloads ~59 MB. It is deliberately NOT a
+# This talks to the real network and downloads ~230 MB by default. It is deliberately NOT a
 # cargo test: normal CI must stay offline (the installer's own integration tests
 # cover transfer semantics against a local socket). Run it by hand when the
 # manifest revision or the installer changes.
@@ -15,7 +15,7 @@
 
 set -uo pipefail
 
-MODEL_ID="${1:-shenava-rizeh}"
+MODEL_ID="${1:-shenava-koochik}"
 BIN="./target/debug/shenvis"
 # Committed golden fixture, so this script works in a fresh clone. `.smoke/` is
 # gitignored, so it must not be the default path.

@@ -17,11 +17,10 @@ use std::path::{Path, PathBuf};
 
 /// Model ids this adapter can load, in preference order.
 ///
-/// Rizeh is first: measured on the golden fixtures it matches Koochik's output
-/// at ~1/4 the size and ~1/3 the latency (see `tests/golden/transcripts.json`).
-/// Koochik stays selectable until a larger corpus proves an accuracy edge.
+/// Koochik is first because it is the requested default model. Rizeh and Rizeh
+/// Pizeh remain available as smaller alternatives.
 pub const PREFERRED_MODEL_IDS: [&str; 3] =
-    ["shenava-rizeh", "shenava-koochik", "shenava-rizeh-pizeh"];
+    ["shenava-koochik", "shenava-rizeh", "shenava-rizeh-pizeh"];
 
 pub const TOKENS_FILE: &str = "tokens.json";
 pub const MEL_FILE: &str = "mel_filters_slaney_80x257.json";
@@ -236,12 +235,12 @@ mod tests {
     }
 
     #[test]
-    fn preferred_discovery_prefers_rizeh_over_koochik() {
+    fn preferred_discovery_prefers_koochik_over_rizeh() {
         let tmp = TempDir::new("pref");
         complete_model(tmp.path(), "shenava-koochik");
         complete_model(tmp.path(), "shenava-rizeh");
         let found = ModelLayout::discover_preferred(tmp.path()).unwrap();
-        assert_eq!(found.id, "shenava-rizeh");
+        assert_eq!(found.id, "shenava-koochik");
     }
 
     #[test]

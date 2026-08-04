@@ -50,11 +50,9 @@ established two facts that shape this decision:
    worker clamps `EndpointConfig::max_utterance_ms` to
    `min(default, limit - 1 s)`. Overflow audio is still counted in
    `dropped_samples()` rather than discarded silently.
-6. **Default model: Rizeh v1.0 (32M).** On the golden fixtures Rizeh produces
-   transcripts identical to Koochik's at ~1/4 the ONNX size (59 MB vs 230 MB)
-   and ~2/3 the inference time. Koochik stays selectable; the default is
-   revisited when the larger evaluation corpus (TODO 96) shows a real accuracy
-   advantage.
+6. **Default model: Koochik v1.0 (114M).** Shenava Koochik is the selected
+   default model. Rizeh and Rizeh Pizeh remain available as smaller alternatives
+   for devices where download size or latency is the priority.
 7. **Discovery, not hard-coding.** `ModelLayout` validates a model directory
    (exactly one `*_embedded.onnx` plus `tokens.json`,
    `mel_filters_slaney_80x257.json`, `preprocessor.json`) under a models root

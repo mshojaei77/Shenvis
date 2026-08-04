@@ -9,7 +9,7 @@
 //! * a **live catalogue** that reports real on-disk status per model (not just a
 //!   boolean `installed`), including partially-downloaded and corrupted states;
 //! * **install with progress**, run on a worker thread and reported to the UI as
-//!   `model-progress` events, so a 59 MB download does not freeze the window;
+//!   `model-progress` events, so a model download does not freeze the window;
 //! * **cancellation**, because a user on a slow link must be able to stop;
 //! * **activation** — after an install the engine is (re)discovered so dictation
 //!   works without restarting the app.

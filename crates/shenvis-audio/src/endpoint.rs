@@ -2,6 +2,8 @@
 //! -> Endpoint, with min-speech, min-silence and max-utterance tuning knobs
 //! (TODOs 74–76). Pure state machine, fully unit-tested.
 
+use shenvis_core::settings::{DetectionPreset, PausePreset};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndpointPhase {
     Silence,
@@ -30,6 +32,32 @@ impl Default for EndpointConfig {
             min_silence_ms: 600,
             max_utterance_ms: 30_000,
             pre_roll_ms: 200,
+        }
+    }
+}
+
+impl EndpointConfig {
+    /// Resolve a detection/pause preset pair (TODO 79) into concrete timings.
+    ///
+    /// Detection presets tune `min_speech_ms`: Conservative wants solid
+    /// speech before onset, Sensitive commits quickly on faint speech.
+    /// Pause presets tune `min_silence_ms`: Fast commits on short silence,
+    /// Patient waits longer. `Balanced`/`Balanced` equals the defaults, so
+    /// the two axes compose cleanly and a preset never lowers the hard cap.
+    pub fn from_presets(detection: DetectionPreset, pause: PausePreset) -> Self {
+        let defaults = Self::default();
+        Self {
+            min_speech_ms: match detection {
+                DetectionPreset::Conservative => 350,
+                DetectionPreset::Balanced => defaults.min_speech_ms,
+                DetectionPreset::Sensitive => 150,
+            },
+            min_silence_ms: match pause {
+                PausePreset::Fast => 350,
+                PausePreset::Balanced => defaults.min_silence_ms,
+                PausePreset::Patient => 900,
+            },
+            ..defaults
         }
     }
 }
@@ -119,6 +147,7 @@ impl EndpointStateMachine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shenvis_core::settings::{DetectionPreset, PausePreset};
 
     const BLOCK: u64 = 100; // 100 ms blocks
 
@@ -129,6 +158,23 @@ mod tests {
             max_utterance_ms: 2000,
             pre_roll_ms: 200,
         }
+    }
+
+    #[test]
+    fn endpoint_presets_resolve_to_documented_timings() {
+        let sensitive_fast = EndpointConfig::from_presets(
+            DetectionPreset::Sensitive,
+            PausePreset::Fast,
+        );
+        assert_eq!(sensitive_fast.min_speech_ms, 150);
+        assert_eq!(sensitive_fast.min_silence_ms, 350);
+
+        let conservative_patient = EndpointConfig::from_presets(
+            DetectionPreset::Conservative,
+            PausePreset::Patient,
+        );
+        assert_eq!(conservative_patient.min_speech_ms, 350);
+        assert_eq!(conservative_patient.min_silence_ms, 900);
     }
 
     #[test]

@@ -63,7 +63,9 @@ export function useDictation() {
           setError({ code: event.payload.code, message: event.payload.message });
           break;
         case "history":
+          break;
         case "device":
+          setDeviceLevel(event.payload);
           break;
       }
     }, []),

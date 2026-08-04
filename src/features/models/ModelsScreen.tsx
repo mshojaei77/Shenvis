@@ -95,7 +95,12 @@ export default function ModelsScreen({ strings: t }: ModelsScreenProps) {
 
   function renderRow(model: ModelCard) {
     const isBusy = busyId === model.id;
-    const downloading = progress !== null && progress.id === model.id;
+    // The catalogue status is the authoritative snapshot. Progress events are
+    // transient, so a screen opened after the install started must still show
+    // the cancel action instead of contradicting the "downloading" badge with
+    // a second download button.
+    const downloading =
+      model.status === "downloading" || (progress !== null && progress.id === model.id);
     const usable = USABLE.has(model.status);
     const repairable = REPAIRABLE.has(model.status);
 

@@ -59,7 +59,7 @@ const MANIFEST_RIZEH_PIZEH: &str = include_str!("../../manifests/shenava-rizeh-p
 
 /// Every manifest shipped with this build, in preference order.
 pub fn all_manifests() -> Vec<ModelManifest> {
-    [MANIFEST_RIZEH, MANIFEST_KOOCHIK, MANIFEST_RIZEH_PIZEH]
+    [MANIFEST_KOOCHIK, MANIFEST_RIZEH, MANIFEST_RIZEH_PIZEH]
         .iter()
         .map(|raw| serde_json::from_str(raw).expect("bundled manifest must parse"))
         .collect()
@@ -212,13 +212,13 @@ mod tests {
     }
 
     #[test]
-    fn rizeh_is_first_and_pinned_to_a_commit() {
+    fn koochik_is_first_and_pinned_to_a_commit() {
         let all = all_manifests();
-        assert_eq!(all[0].id, "shenava-rizeh");
-        assert_eq!(all[0].revision, "0ef1478d468102e3eed6f50c7a7320028c34af08");
-        // 58982673 + 15490 + 91115 + 1059 + 2227
-        assert_eq!(all[0].total_bytes(), 59_092_564);
-        assert_eq!(all[0].total_size_label(), "59 MB");
+        assert_eq!(all[0].id, "shenava-koochik");
+        assert_eq!(all[0].revision, "b0e85120c90d2993ef93909bac98b8b1e12deb7a");
+        // 230075609 + 15490 + 91115 + 1064
+        assert_eq!(all[0].total_bytes(), 230_183_278);
+        assert_eq!(all[0].total_size_label(), "230 MB");
     }
 
     #[test]

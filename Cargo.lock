@@ -4303,6 +4303,7 @@ dependencies = [
  "rubato",
  "serde",
  "serde_json",
+ "shenvis-core",
  "tempfile",
  "thiserror 2.0.19",
 ]
