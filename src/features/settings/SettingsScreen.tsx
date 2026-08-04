@@ -93,6 +93,8 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
         t.inputDevice,
         t.inputGain,
         t.gainFactor,
+        t.dictationVadEnabled,
+        t.dictationVadHint,
         t.micTestOpen,
         t.searchAliasMicrophone,
       ],
@@ -417,6 +419,21 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
             <option value="patient">{t.presetPatient}</option>
           </select>
         </div>
+
+        <div className="setting-row">
+          <label className="setting-label" htmlFor="setting-dictation-vad">
+            {t.dictationVadEnabled}
+          </label>
+          <input
+            id="setting-dictation-vad"
+            type="checkbox"
+            role="switch"
+            className="switch"
+            checked={draft.dictationVadEnabled}
+            onChange={(event) => patch({ dictationVadEnabled: event.currentTarget.checked })}
+          />
+        </div>
+        <p className="empty-note settings-help">{t.dictationVadHint}</p>
 
         {/* The test uses the *saved* device and gain, so it verifies what
             dictation will actually do — not the unsaved draft above. */}

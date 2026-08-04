@@ -81,6 +81,8 @@ export interface ShenvisStrings {
   fillerRemoval: string;
   repeatedWordCleanup: string;
   autoPunctuation: string;
+  dictationVadEnabled: string;
+  dictationVadHint: string;
   hotkeys: string;
   pushToTalkHotkey: string;
   toggleHotkey: string;
@@ -292,6 +294,9 @@ export const fa: ShenvisStrings = {
   fillerRemoval: "حذف کلمات پرکننده (مثلاً، یعنی)",
   repeatedWordCleanup: "حذف تکرارهای ناخواسته",
   autoPunctuation: "علائم نگارشی خودکار",
+  dictationVadEnabled: "تشخیص خودکار گفتار در دیکته",
+  dictationVadHint:
+    "در حالت خاموش (پیشنهادی)، دیکته تا زمانی که خودتان آن را متوقف کنید ادامه دارد. با روشن کردن این گزینه، شنوی می‌تواند هنگام سکوت، متن را خودکار مکث و بخش‌بندی کند؛ حساسیت‌های بالا فقط در همین حالت استفاده می‌شوند.",
   hotkeys: "میانبرها",
   pushToTalkHotkey: "میانبر فشار-و-صحبت",
   toggleHotkey: "میانبر کلید-و-توقف",
@@ -495,6 +500,9 @@ export const en: ShenvisStrings = {
   fillerRemoval: "Remove filler words (um, like)",
   repeatedWordCleanup: "Clean up unintended repeats",
   autoPunctuation: "Automatic punctuation",
+  dictationVadEnabled: "Voice detection in Dictation",
+  dictationVadHint:
+    "When off (recommended), Dictation keeps listening until you stop it. When on, Shenvis can pause and split the text automatically during silence; the sensitivity options apply only then.",
   hotkeys: "Hotkeys",
   pushToTalkHotkey: "Push-to-talk hotkey",
   toggleHotkey: "Toggle hotkey",

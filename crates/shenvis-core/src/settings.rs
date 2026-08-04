@@ -127,6 +127,10 @@ pub struct AppSettings {
     pub detection_preset: DetectionPreset,
     #[serde(default)]
     pub pause_preset: PausePreset,
+    /// Whether regular Dictation uses speech detection to segment speech.
+    /// Defaults to false so user-controlled dictation remains continuous.
+    #[serde(default)]
+    pub dictation_vad_enabled: bool,
     /// Fields written by a newer build.
     ///
     /// Kept verbatim so a downgrade does not silently delete a newer version's
@@ -154,6 +158,7 @@ impl Default for AppSettings {
             gain: GainSetting::Neutral,
             detection_preset: DetectionPreset::Balanced,
             pause_preset: PausePreset::Balanced,
+            dictation_vad_enabled: false,
             unknown: BTreeMap::new(),
         }
     }
@@ -298,6 +303,7 @@ mod tests {
         let value = serde_json::to_value(AppSettings::default()).unwrap();
         assert_eq!(value["detectionPreset"], "balanced");
         assert_eq!(value["pausePreset"], "balanced");
+        assert_eq!(value["dictationVadEnabled"], false);
     }
 
     #[test]
@@ -305,6 +311,11 @@ mod tests {
         AppSettings::default()
             .validate()
             .expect("defaults must pass");
+    }
+
+    #[test]
+    fn dictation_vad_is_opt_in_by_default() {
+        assert!(!AppSettings::default().dictation_vad_enabled);
     }
 
     #[test]

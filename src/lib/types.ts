@@ -66,6 +66,8 @@ export interface AppSettings {
   /** Endpointing preset IDs (TODO #79). */
   detectionPreset: DetectionPreset;
   pausePreset: PausePreset;
+  /** Whether Dictation uses speech detection to segment speech. */
+  dictationVadEnabled: boolean;
 }
 
 /** Mirrors `shenvis_core::settings::GainSetting`. */

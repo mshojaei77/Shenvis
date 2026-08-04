@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   gain: { mode: "neutral" },
   detectionPreset: "balanced",
   pausePreset: "balanced",
+  dictationVadEnabled: false,
 };
 
 type TabId = "dictation" | "long-transcription" | "settings" | "history" | "models" | "diagnostics";

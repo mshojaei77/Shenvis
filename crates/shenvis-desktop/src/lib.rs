@@ -162,8 +162,8 @@ fn should_stop_dictation_worker(
     !segment_complete || stop_requested || cancel_requested
 }
 
-fn uses_vad_for_dictation(long_session: bool) -> bool {
-    long_session
+fn uses_vad_for_dictation(long_session: bool, dictation_vad_enabled: bool) -> bool {
+    long_session || dictation_vad_enabled
 }
 
 fn regular_window_samples(max_utterance_ms: Option<u64>) -> Option<usize> {
@@ -193,8 +193,9 @@ mod dictation_worker_tests {
 
     #[test]
     fn regular_dictation_does_not_enable_vad() {
-        assert!(!uses_vad_for_dictation(false));
-        assert!(uses_vad_for_dictation(true));
+        assert!(!uses_vad_for_dictation(false, false));
+        assert!(uses_vad_for_dictation(false, true));
+        assert!(uses_vad_for_dictation(true, false));
     }
 
     #[test]
@@ -205,7 +206,7 @@ mod dictation_worker_tests {
 }
 
 // ---------------------------------------------------------------------------
-// Dictation worker (real audio path: CPAL -> ring -> resample -> VAD ->
+// Dictation worker (real audio path: CPAL -> ring -> resample -> optional VAD
 // endpoint -> ASR engine -> NLP -> clipboard-first insert -> history)
 // ---------------------------------------------------------------------------
 
@@ -276,20 +277,22 @@ fn run_dictation_worker(
     emit_state_changed(&app, DictationState::Listening, mode, &session.engine_name);
 
     // Real capture path: CPAL callback pushes into the bounded ring; the
-    // The worker pops and resamples to 16 kHz. Regular Dictation feeds ASR
-    // directly; long transcription adds VAD/endpointing around that path.
+    // The worker pops and resamples to 16 kHz. Regular Dictation is continuous
+    // by default; optional VAD and long transcription add endpointing around
+    // that path.
     let ring = AudioRingBuffer::new(48_000 * 4); // 4 s @ 48k
     let (producer, mut consumer) = ring.into_parts();
     // Track the device name we're currently using so hot-plug recovery can
     // report what changed without re-reading settings (which may have been
     // updated while dictation was running).
-    let (device_pref, gain_pref, detection_preset, pause_preset) = {
+    let (device_pref, gain_pref, detection_preset, pause_preset, dictation_vad_enabled) = {
         let s = state.settings.read().unwrap();
         (
             s.input_device.clone(),
             s.gain,
             s.detection_preset,
             s.pause_preset,
+            s.dictation_vad_enabled,
         )
     };
     let input_gain = shenvis_audio::InputGain::new(match gain_pref {
@@ -347,7 +350,7 @@ fn run_dictation_worker(
         );
     }
 
-    let use_vad = uses_vad_for_dictation(long_session);
+    let use_vad = uses_vad_for_dictation(long_session, dictation_vad_enabled);
     let (mut vad, vad_identity, mut vad_latency, endpoint_config, mut endpoint) = if use_vad {
         let selected_vad = vad_backend::select_vad(&shenvis_asr::shenava::models_root());
         if let Some(reason) = selected_vad.fallback_reason.as_ref() {
@@ -378,8 +381,8 @@ fn run_dictation_worker(
             Some(state_machine),
         )
     } else {
-        // Regular Dictation deliberately has no VAD, gate, endpoint state, or
-        // VAD model inference. It feeds the engine continuously and rotates
+        // With VAD disabled, regular Dictation has no VAD, gate, endpoint state,
+        // or VAD model inference. It feeds the engine continuously and rotates
         // only at the fixed model window or on an explicit user action.
         (None, None, None, None, None)
     };

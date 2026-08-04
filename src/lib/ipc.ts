@@ -196,6 +196,7 @@ export function getSettings(): Promise<AppSettings> {
     gain: { mode: "neutral" },
     detectionPreset: "balanced",
     pausePreset: "balanced",
+    dictationVadEnabled: false,
   });
 }
 
@@ -232,6 +233,7 @@ export function getDefaultSettings(): Promise<AppSettings> {
     gain: { mode: "neutral" },
     detectionPreset: "balanced",
     pausePreset: "balanced",
+    dictationVadEnabled: false,
   });
 }
 

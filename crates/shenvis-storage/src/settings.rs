@@ -445,6 +445,7 @@ fn deserialise_with_field_recovery(value: serde_json::Value) -> (AppSettings, Ve
         ("pausePreset", |v| {
             serde_json::from_value::<shenvis_core::settings::PausePreset>(v.clone()).is_ok()
         }),
+        ("dictationVadEnabled", |v| v.is_boolean()),
     ];
 
     for (field, ok) in probes {
