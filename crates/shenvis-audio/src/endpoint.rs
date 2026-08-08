@@ -162,17 +162,13 @@ mod tests {
 
     #[test]
     fn endpoint_presets_resolve_to_documented_timings() {
-        let sensitive_fast = EndpointConfig::from_presets(
-            DetectionPreset::Sensitive,
-            PausePreset::Fast,
-        );
+        let sensitive_fast =
+            EndpointConfig::from_presets(DetectionPreset::Sensitive, PausePreset::Fast);
         assert_eq!(sensitive_fast.min_speech_ms, 150);
         assert_eq!(sensitive_fast.min_silence_ms, 350);
 
-        let conservative_patient = EndpointConfig::from_presets(
-            DetectionPreset::Conservative,
-            PausePreset::Patient,
-        );
+        let conservative_patient =
+            EndpointConfig::from_presets(DetectionPreset::Conservative, PausePreset::Patient);
         assert_eq!(conservative_patient.min_speech_ms, 350);
         assert_eq!(conservative_patient.min_silence_ms, 900);
     }

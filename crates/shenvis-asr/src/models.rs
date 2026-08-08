@@ -90,6 +90,46 @@ pub fn known_models() -> Vec<ModelInfo> {
             is_default: false,
         },
         ModelInfo {
+            id: "vosk-english-small".into(),
+            name: "Vosk English Small (0.04 GB, Apache-2.0)".into(),
+            license: "Apache-2.0".into(),
+            commercial_use: true,
+            size_mb: Some(41),
+            status: ModelStatus::NotInstalled,
+            source_url: "https://alphacephei.com/vosk/models".into(),
+            is_default: false,
+        },
+        ModelInfo {
+            id: "whisper-english-tiny".into(),
+            name: "whisper.cpp tiny.en (0.07 GB, MIT)".into(),
+            license: "MIT".into(),
+            commercial_use: true,
+            size_mb: Some(74),
+            status: ModelStatus::NotInstalled,
+            source_url: "https://huggingface.co/ggerganov/whisper.cpp".into(),
+            is_default: false,
+        },
+        ModelInfo {
+            id: "whisper-english-base".into(),
+            name: "whisper.cpp base.en (0.14 GB, MIT)".into(),
+            license: "MIT".into(),
+            commercial_use: true,
+            size_mb: Some(141),
+            status: ModelStatus::NotInstalled,
+            source_url: "https://huggingface.co/ggerganov/whisper.cpp".into(),
+            is_default: false,
+        },
+        ModelInfo {
+            id: "whisper-english-small".into(),
+            name: "whisper.cpp small.en (0.46 GB, MIT)".into(),
+            license: "MIT".into(),
+            commercial_use: true,
+            size_mb: Some(465),
+            status: ModelStatus::NotInstalled,
+            source_url: "https://huggingface.co/ggerganov/whisper.cpp".into(),
+            is_default: false,
+        },
+        ModelInfo {
             id: "whisper-small-fa".into(),
             name: "whisper.cpp small Persian (0.5 GB, MIT)".into(),
             license: "MIT".into(),
@@ -137,7 +177,33 @@ mod tests {
             .into_iter()
             .filter(|m| m.id.starts_with("vosk"))
             .collect();
-        assert_eq!(vosk.len(), 2);
+        assert_eq!(vosk.len(), 3);
         assert!(vosk.iter().all(|m| m.commercial_use));
+        assert!(vosk
+            .iter()
+            .all(|m| m.source_url.starts_with("https://alphacephei.com/")));
+    }
+
+    #[test]
+    fn english_models_are_present_and_commercial_safe() {
+        // The English-support story requires at least one Vosk English and one
+        // whisper.cpp English model in the catalogue.
+        let english: Vec<_> = known_models()
+            .into_iter()
+            .filter(|m| m.id.contains("english"))
+            .collect();
+        assert!(!english.is_empty());
+        assert!(english.iter().all(|m| m.commercial_use));
+        assert!(english.iter().any(|m| m.id == "vosk-english-small"));
+        for id in [
+            "whisper-english-tiny",
+            "whisper-english-base",
+            "whisper-english-small",
+        ] {
+            assert!(
+                english.iter().any(|m| m.id == id),
+                "missing {id} in the catalogue"
+            );
+        }
     }
 }

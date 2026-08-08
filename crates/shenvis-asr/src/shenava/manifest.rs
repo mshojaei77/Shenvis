@@ -44,6 +44,7 @@ pub struct ModelManifest {
 
 /// Engine id the Shenava adapter can load.
 pub const ENGINE_SHENAVA_ONNX_CTC: &str = "shenava-onnx-ctc";
+pub const ENGINE_WHISPER_CLI_GGML: &str = "whisper-cli-ggml";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ManifestError {
@@ -56,13 +57,23 @@ pub enum ManifestError {
 const MANIFEST_RIZEH: &str = include_str!("../../manifests/shenava-rizeh.json");
 const MANIFEST_KOOCHIK: &str = include_str!("../../manifests/shenava-koochik.json");
 const MANIFEST_RIZEH_PIZEH: &str = include_str!("../../manifests/shenava-rizeh-pizeh.json");
+const MANIFEST_WHISPER_TINY: &str = include_str!("../../manifests/whisper-english-tiny.json");
+const MANIFEST_WHISPER_BASE: &str = include_str!("../../manifests/whisper-english-base.json");
+const MANIFEST_WHISPER_SMALL: &str = include_str!("../../manifests/whisper-english-small.json");
 
 /// Every manifest shipped with this build, in preference order.
 pub fn all_manifests() -> Vec<ModelManifest> {
-    [MANIFEST_KOOCHIK, MANIFEST_RIZEH, MANIFEST_RIZEH_PIZEH]
-        .iter()
-        .map(|raw| serde_json::from_str(raw).expect("bundled manifest must parse"))
-        .collect()
+    [
+        MANIFEST_KOOCHIK,
+        MANIFEST_RIZEH,
+        MANIFEST_RIZEH_PIZEH,
+        MANIFEST_WHISPER_TINY,
+        MANIFEST_WHISPER_BASE,
+        MANIFEST_WHISPER_SMALL,
+    ]
+    .iter()
+    .map(|raw| serde_json::from_str(raw).expect("bundled manifest must parse"))
+    .collect()
 }
 
 /// Look up one manifest by model id.
@@ -114,7 +125,7 @@ impl ModelManifest {
         if self.id.trim().is_empty() {
             return Err(bad("empty id".into()));
         }
-        if self.engine != ENGINE_SHENAVA_ONNX_CTC {
+        if self.engine != ENGINE_SHENAVA_ONNX_CTC && self.engine != ENGINE_WHISPER_CLI_GGML {
             return Err(bad(format!("unsupported engine {:?}", self.engine)));
         }
         // A 40-hex commit SHA, never a branch name.
@@ -154,26 +165,30 @@ impl ModelManifest {
         if paths.len() != before {
             return Err(bad("duplicate file paths".into()));
         }
-        // The adapter needs exactly one graph plus its three sidecars.
-        if self.onnx_file().is_none() {
+        // Shenava requires exactly one graph plus its three sidecars. Other
+        // engines validate their own file contract at adapter startup.
+        if self.engine == ENGINE_SHENAVA_ONNX_CTC && self.onnx_file().is_none() {
             return Err(bad("no *_embedded.onnx file".into()));
         }
-        if self
-            .files
-            .iter()
-            .filter(|f| f.path.ends_with("_embedded.onnx"))
-            .count()
-            > 1
+        if self.engine == ENGINE_SHENAVA_ONNX_CTC
+            && self
+                .files
+                .iter()
+                .filter(|f| f.path.ends_with("_embedded.onnx"))
+                .count()
+                > 1
         {
             return Err(bad("more than one *_embedded.onnx file".into()));
         }
-        for required in [
-            "tokens.json",
-            "mel_filters_slaney_80x257.json",
-            "preprocessor.json",
-        ] {
-            if !self.files.iter().any(|f| f.path == required) {
-                return Err(bad(format!("missing required file {required}")));
+        if self.engine == ENGINE_SHENAVA_ONNX_CTC {
+            for required in [
+                "tokens.json",
+                "mel_filters_slaney_80x257.json",
+                "preprocessor.json",
+            ] {
+                if !self.files.iter().any(|f| f.path == required) {
+                    return Err(bad(format!("missing required file {required}")));
+                }
             }
         }
         Ok(())
@@ -187,7 +202,7 @@ mod tests {
     #[test]
     fn bundled_manifests_parse_and_validate() {
         let all = all_manifests();
-        assert_eq!(all.len(), 3);
+        assert_eq!(all.len(), 6);
         for m in &all {
             m.validate()
                 .unwrap_or_else(|e| panic!("manifest {} invalid: {e}", m.id));
@@ -201,7 +216,11 @@ mod tests {
             .filter(|m| m.id.starts_with("shenava"))
             .map(|m| m.id)
             .collect();
-        let mut manifest_ids: Vec<String> = all_manifests().into_iter().map(|m| m.id).collect();
+        let mut manifest_ids: Vec<String> = all_manifests()
+            .into_iter()
+            .filter(|m| m.engine == ENGINE_SHENAVA_ONNX_CTC)
+            .map(|m| m.id)
+            .collect();
         manifest_ids.sort();
         let mut registry = registry;
         registry.sort();

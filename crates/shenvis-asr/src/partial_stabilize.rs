@@ -51,10 +51,7 @@ impl PartialStabilizer {
     /// `None` if nothing visible changed (which callers should treat as "reuse
     /// the previous partial").
     pub fn stabilize(&mut self, hypothesis: &str) -> Option<String> {
-        let words: Vec<String> = hypothesis
-            .split_whitespace()
-            .map(str::to_string)
-            .collect();
+        let words: Vec<String> = hypothesis.split_whitespace().map(str::to_string).collect();
 
         // An empty hypothesis cannot confirm or extend anything; keep whatever
         // was shown rather than regressing the display.
@@ -72,8 +69,7 @@ impl PartialStabilizer {
         }
 
         let lcp = self.lcp(&self.shown, &words);
-        let confirmed_ok =
-            words.len() >= self.confirmed.len() && lcp >= self.confirmed.len();
+        let confirmed_ok = words.len() >= self.confirmed.len() && lcp >= self.confirmed.len();
 
         if confirmed_ok {
             // The confirmed prefix is intact (and possibly extended): only the
@@ -112,10 +108,7 @@ impl PartialStabilizer {
 
     /// Longest common prefix length (in words) of two slices.
     fn lcp(&self, a: &[String], b: &[String]) -> usize {
-        a.iter()
-            .zip(b.iter())
-            .take_while(|(x, y)| x == y)
-            .count()
+        a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count()
     }
 }
 

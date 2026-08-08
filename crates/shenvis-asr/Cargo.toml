@@ -22,6 +22,11 @@ tiny_http = "0.12"
 default = []
 # Links libvosk (vosk-api). Build with: cargo build --features shenvis-asr/vosk
 vosk = ["dep:vosk"]
+# whisper.cpp adapter: drives a prebuilt whisper-cli.exe via subprocess and
+# consumes GGML models (MIT). No C++ toolchain is needed at build time.
+whisper = ["dep:hound"]
+# Sidecar adapter: talks to a localhost ASR service (Qwen3-ASR etc.) over HTTP.
+sidecar = ["dep:ureq", "dep:hound"]
 # Links ONNX Runtime (statically, CPU only) for the Shenava adapter.
 # The fbank / CTC / manifest / installer code compiles without this feature so
 # their tests run in normal CI without a model download.
@@ -33,6 +38,10 @@ download = ["dep:ureq"]
 
 [dependencies.vosk]
 version = "0.1"
+optional = true
+
+[dependencies.hound]
+workspace = true
 optional = true
 
 # ort 2.0.0-rc.10 wraps ONNX Runtime 1.22 with statically linked CPU binaries.

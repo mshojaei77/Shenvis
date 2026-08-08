@@ -7,7 +7,8 @@
 //! returns a *reason*, so the UI can say "install a model" instead of the
 //! dead-end `engine.missing`.
 
-use shenvis_asr::engine::AsrEngine;
+use shenvis_asr::AsrEngine;
+use shenvis_core::settings::EnginePreference;
 
 /// Why no engine is available, in user-facing terms.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,10 +66,58 @@ impl EngineUnavailable {
 }
 
 /// Try to build the default ASR engine.
-#[cfg(feature = "shenava")]
+///
+/// Selection order is controlled by `SHENVIS_ENGINE` (`shenava`, `vosk`,
+/// `whisper`, `sidecar`, or `auto`). In `auto`, installed engines are tried
+/// in that order. The desktop passes the persisted preference through this
+/// environment-compatible seam until the engine selector IPC is fully wired.
 pub fn discover_engine() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
-    use shenvis_asr::shenava::{ModelLayout, ShenavaAdapter};
+    discover_engine_for_endpoint(EnginePreference::Auto, None)
+}
 
+pub fn discover_engine_for(
+    preference: EnginePreference,
+) -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    discover_engine_for_endpoint(preference, None)
+}
+
+pub fn discover_engine_for_endpoint(
+    preference: EnginePreference,
+    sidecar_endpoint: Option<&str>,
+) -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    let candidates: &[&str] = match preference {
+        EnginePreference::Shenava => &["shenava"],
+        EnginePreference::Vosk => &["vosk"],
+        EnginePreference::Whisper => &["whisper"],
+        EnginePreference::Sidecar => &["sidecar"],
+        EnginePreference::Auto => &["shenava", "vosk", "whisper", "sidecar"],
+    };
+    let mut last = EngineUnavailable::NotCompiledIn;
+    for candidate in candidates {
+        match discover_named(candidate, sidecar_endpoint) {
+            Ok(engine) => return Ok(engine),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+fn discover_named(
+    name: &str,
+    sidecar_endpoint: Option<&str>,
+) -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    match name {
+        "shenava" => discover_shenava(),
+        "vosk" => discover_vosk(),
+        "whisper" => discover_whisper(),
+        "sidecar" => discover_sidecar(sidecar_endpoint),
+        _ => Err(EngineUnavailable::NotCompiledIn),
+    }
+}
+
+#[cfg(feature = "shenava")]
+fn discover_shenava() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    use shenvis_asr::shenava::{ModelLayout, ShenavaAdapter};
     let root = shenvis_asr::shenava::models_root();
     let layout = ModelLayout::discover_preferred(&root).ok_or_else(|| {
         EngineUnavailable::NoModelInstalled {
@@ -76,17 +125,84 @@ pub fn discover_engine() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
         }
     })?;
     let threads = intra_threads();
-    match ShenavaAdapter::from_layout(&layout, threads) {
-        Ok(engine) => Ok(Box::new(engine)),
-        Err(e) => Err(EngineUnavailable::LoadFailed {
+    ShenavaAdapter::from_layout(&layout, threads)
+        .map(|engine| Box::new(engine) as Box<dyn AsrEngine>)
+        .map_err(|e| EngineUnavailable::LoadFailed {
             id: layout.id,
             reason: e.to_string(),
-        }),
-    }
+        })
 }
 
 #[cfg(not(feature = "shenava"))]
-pub fn discover_engine() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+fn discover_shenava() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    Err(EngineUnavailable::NotCompiledIn)
+}
+
+#[cfg(feature = "vosk")]
+fn discover_vosk() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    use shenvis_asr::vosk::VoskAdapter;
+    let root = shenvis_asr::shenava::models_root();
+    for id in [
+        "vosk-english-small",
+        "vosk-persian-small",
+        "vosk-persian-large",
+    ] {
+        let dir = root.join(id);
+        if dir.is_dir() {
+            return Ok(Box::new(
+                VoskAdapter::new(dir.display().to_string())
+                    .with_language(if id.contains("english") { "en" } else { "fa" }),
+            ));
+        }
+    }
+    Err(EngineUnavailable::NoModelInstalled {
+        root: root.display().to_string(),
+    })
+}
+
+#[cfg(not(feature = "vosk"))]
+fn discover_vosk() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    Err(EngineUnavailable::NotCompiledIn)
+}
+
+#[cfg(feature = "whisper")]
+fn discover_whisper() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    use shenvis_asr::whisper::WhisperAdapter;
+    let root = shenvis_asr::shenava::models_root();
+    for (id, file) in [
+        ("whisper-english-tiny", "ggml-tiny.en.bin"),
+        ("whisper-english-base", "ggml-base.en.bin"),
+        ("whisper-english-small", "ggml-small.en.bin"),
+        ("whisper-small-fa", "ggml-small.bin"),
+    ] {
+        let path = root.join(id).join(file);
+        if path.is_file() {
+            return Ok(Box::new(WhisperAdapter::new(path, None)));
+        }
+    }
+    Err(EngineUnavailable::NoModelInstalled {
+        root: root.display().to_string(),
+    })
+}
+
+#[cfg(not(feature = "whisper"))]
+fn discover_whisper() -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    Err(EngineUnavailable::NotCompiledIn)
+}
+
+#[cfg(feature = "sidecar")]
+fn discover_sidecar(endpoint: Option<&str>) -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
+    use shenvis_asr::sidecar::SidecarAdapter;
+    Ok(Box::new(SidecarAdapter::new(
+        endpoint
+            .map(str::to_owned)
+            .or_else(|| std::env::var("SHENVIS_SIDECAR_ENDPOINT").ok())
+            .unwrap_or_else(|| "http://127.0.0.1:8765".into()),
+    )))
+}
+
+#[cfg(not(feature = "sidecar"))]
+fn discover_sidecar(_endpoint: Option<&str>) -> Result<Box<dyn AsrEngine>, EngineUnavailable> {
     Err(EngineUnavailable::NotCompiledIn)
 }
 

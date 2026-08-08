@@ -61,11 +61,17 @@ tempfile = "3"
 # but not install them, which is a dead end for a first-run user. It is still a
 # separate flag so a privacy-audited build can drop the only socket-capable
 # dependency (ureq) with `--no-default-features --features shenava,silero`.
-default = ["shenava", "silero", "download"]
+default = ["shenava", "silero", "download", "whisper", "sidecar"]
 # Compile the Shenava ONNX adapter (links ONNX Runtime, CPU only).
 shenava = ["shenvis-asr/shenava"]
 # Compile the Silero VAD backend. Without it the app falls back to EnergyVad
 # and says so in Diagnostics; both link the same pinned ONNX Runtime.
 silero = ["shenvis-audio/silero"]
+# Compile the in-process Vosk adapter (requires libvosk.dll at runtime).
+vosk = ["shenvis-asr/vosk"]
+# Compile the whisper.cpp subprocess adapter for English/multilingual GGML.
+whisper = ["shenvis-asr/whisper"]
+# Compile the loopback transformer sidecar adapter (Qwen3/Nemotron/Voxtral).
+sidecar = ["shenvis-asr/sidecar"]
 # Real HTTP model downloads from Hugging Face.
 download = ["shenvis-asr/download"]

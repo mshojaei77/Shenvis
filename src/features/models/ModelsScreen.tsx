@@ -33,13 +33,23 @@ export default function ModelsScreen({ strings: t }: ModelsScreenProps) {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    let cancelled = false;
+    void listModels()
+      .then((list) => {
+        if (!cancelled) setModels(list);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      });
     // If a download was already running when this screen mounted (the user
     // navigated away and back), pick it up rather than showing an idle row.
     void activeInstall().then((id) => {
-      if (id !== null) setBusyId(id);
+      if (!cancelled && id !== null) setBusyId(id);
     });
-  }, [refresh]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const progressOff = listen<ModelProgress>("model-progress", (event) => {

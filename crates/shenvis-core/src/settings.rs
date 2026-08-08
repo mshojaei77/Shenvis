@@ -63,7 +63,7 @@ pub enum DetectionPreset {
     Sensitive,
 }
 
-/// How much trailing silence is required before an utterance is committed.
+/// How trailing silence is treated before an utterance is committed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PausePreset {
@@ -71,6 +71,28 @@ pub enum PausePreset {
     #[default]
     Balanced,
     Patient,
+}
+
+/// Which ASR engine family to use (TODO 92, F-ASR-92).
+///
+/// `engine` (the *running* engine) is runtime state and must never be
+/// persisted — this is the user's *preference*, hence the `preferred` prefix.
+/// `Auto` picks the first available engine in this order: Shenava (Persian
+/// ONNX), Vosk, whisper.cpp, sidecar (Qwen3-ASR etc. over localhost).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum EnginePreference {
+    /// First engine that has a usable model installed.
+    #[default]
+    Auto,
+    /// Shenava ONNX (Persian, CC-BY-NC-4.0 models).
+    Shenava,
+    /// Vosk (Apache-2.0; Persian + English small models).
+    Vosk,
+    /// whisper.cpp (MIT GGML models; English-first).
+    Whisper,
+    /// Out-of-process ASR service on localhost (Qwen3-ASR etc.).
+    Sidecar,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -131,6 +153,14 @@ pub struct AppSettings {
     /// Defaults to false so user-controlled dictation remains continuous.
     #[serde(default)]
     pub dictation_vad_enabled: bool,
+    /// User's ASR engine choice. Runtime engine state lives separately and is
+    /// never persisted (see `settings_keys_contain_no_transient_state`).
+    #[serde(default)]
+    pub preferred_engine: EnginePreference,
+    /// Endpoint of the sidecar ASR service, when `preferred_engine` is
+    /// `Sidecar`. Host must be loopback; port defaults to 8765.
+    #[serde(default)]
+    pub sidecar_endpoint: Option<String>,
     /// Fields written by a newer build.
     ///
     /// Kept verbatim so a downgrade does not silently delete a newer version's
@@ -159,6 +189,8 @@ impl Default for AppSettings {
             detection_preset: DetectionPreset::Balanced,
             pause_preset: PausePreset::Balanced,
             dictation_vad_enabled: false,
+            preferred_engine: EnginePreference::Auto,
+            sidecar_endpoint: None,
             unknown: BTreeMap::new(),
         }
     }
@@ -237,12 +269,51 @@ impl AppSettings {
             }
         }
 
+        // The sidecar endpoint must stay on this machine: a non-loopback host
+        // would send audio off-box, violating the offline/privacy gate.
+        if let Some(endpoint) = &self.sidecar_endpoint {
+            if endpoint.trim().is_empty() {
+                issues.push(SettingsIssue::new(
+                    "sidecarEndpoint",
+                    "sidecar endpoint is empty; use null for the default",
+                ));
+            } else if !endpoint_is_loopback(endpoint) {
+                issues.push(SettingsIssue::new(
+                    "sidecarEndpoint",
+                    "sidecar endpoint must be a loopback address (127.0.0.0/8, ::1) — no remote ASR",
+                ));
+            }
+        }
+
         if issues.is_empty() {
             Ok(())
         } else {
             Err(issues)
         }
     }
+}
+
+/// True when `endpoint` is a `scheme://host[:port]` whose host resolves to a
+/// loopback address. Parsed conservatively: anything unparseable is rejected.
+pub fn endpoint_is_loopback(endpoint: &str) -> bool {
+    let rest = endpoint
+        .strip_prefix("http://")
+        .or_else(|| endpoint.strip_prefix("https://"));
+    let Some(rest) = rest else {
+        return false;
+    };
+    let host = rest.split('/').next().unwrap_or("");
+    // Bracket form `[::1]:8766` -> `::1`; bare `127.0.0.1:8765` -> port split
+    // on `:` is safe because an IPv4/IPv6 host has no `:` left after brackets.
+    let host = if let Some(stripped) = host.strip_prefix('[') {
+        stripped.split(']').next().unwrap_or("")
+    } else {
+        host.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        return false;
+    }
+    host == "localhost" || host == "127.0.0.1" || host == "::1" || host.starts_with("127.")
 }
 
 /// Shape check for an accelerator string such as `Ctrl+Shift+Space`.
@@ -446,6 +517,63 @@ mod tests {
                 !keys.iter().any(|k| k == forbidden),
                 "transient key {forbidden:?} must not be persisted; keys={keys:?}"
             );
+        }
+    }
+
+    #[test]
+    fn engine_preference_survives_a_round_trip() {
+        // The *preference* is persistent; the *running engine* is not. The key
+        // must be `preferredEngine` (camelCase), never `engine`.
+        let s = AppSettings {
+            preferred_engine: EnginePreference::Whisper,
+            sidecar_endpoint: Some("http://127.0.0.1:8765".into()),
+            ..Default::default()
+        };
+        assert!(s.validate().is_ok());
+
+        let json = serde_json::to_value(&s).unwrap();
+        let keys: Vec<String> = json.as_object().unwrap().keys().cloned().collect();
+        assert!(keys.contains(&"preferredEngine".to_string()));
+        assert!(!keys.contains(&"engine".to_string()));
+        assert_eq!(json["preferredEngine"], "whisper");
+
+        let back: AppSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(back.preferred_engine, EnginePreference::Whisper);
+        assert_eq!(
+            back.sidecar_endpoint.as_deref(),
+            Some("http://127.0.0.1:8765")
+        );
+    }
+
+    #[test]
+    fn sidecar_endpoint_must_be_loopback() {
+        let mut s = AppSettings {
+            preferred_engine: EnginePreference::Sidecar,
+            ..Default::default()
+        };
+
+        // Loopback families are accepted.
+        for ok in [
+            "http://127.0.0.1:8765",
+            "http://localhost:8765",
+            "http://127.0.0.1",
+            "https://[::1]:8766",
+        ] {
+            s.sidecar_endpoint = Some(ok.to_string());
+            assert!(s.validate().is_ok(), "{ok} must be accepted");
+        }
+
+        // Anything that would send audio off-box is rejected.
+        for bad in [
+            "http://10.0.0.5:8765",
+            "http://192.168.1.10:8765",
+            "https://asr.example.com",
+            "ftp://127.0.0.1", // wrong scheme
+            "not a url",
+            "",
+        ] {
+            s.sidecar_endpoint = Some(bad.to_string());
+            assert!(s.validate().is_err(), "{bad:?} must be rejected");
         }
     }
 }

@@ -2,7 +2,7 @@
  * Typed event layer: subscribes to all six backend events and exposes a
  * lightweight, capped event-log accumulator for the Diagnostics screen.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -52,7 +52,10 @@ export interface ShenvisLogEntry {
  */
 export function useShenvisEvents(onEvent: ShenvisEventHandler): void {
   const onEventRef = useRef<ShenvisEventHandler>(onEvent);
-  onEventRef.current = onEvent;
+
+  useLayoutEffect(() => {
+    onEventRef.current = onEvent;
+  }, [onEvent]);
 
   useEffect(() => {
     if (!isTauri()) {

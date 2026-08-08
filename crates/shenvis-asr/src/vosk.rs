@@ -20,6 +20,7 @@ use super::engine::{AsrEngine, AsrError, CapabilityFlags};
 
 pub struct VoskAdapter {
     model_path: String,
+    language: &'static str,
     /// `RefCell` because `Recognizer::partial_result` needs `&mut` but the trait
     /// exposes `&self`. Single-threaded per engine instance; `AsrEngine: Send`
     /// still holds because `RefCell<T>: Send where T: Send`.
@@ -30,8 +31,14 @@ impl VoskAdapter {
     pub fn new(model_path: impl Into<String>) -> Self {
         Self {
             model_path: model_path.into(),
+            language: "fa",
             recognizer: RefCell::new(None),
         }
+    }
+
+    pub fn with_language(mut self, language: &'static str) -> Self {
+        self.language = language;
+        self
     }
 }
 
@@ -41,14 +48,18 @@ impl AsrEngine for VoskAdapter {
     }
 
     fn name(&self) -> &str {
-        "Vosk (offline Persian ASR)"
+        if self.language == "en" {
+            "Vosk (offline English ASR)"
+        } else {
+            "Vosk (offline Persian ASR)"
+        }
     }
 
     fn capabilities(&self) -> CapabilityFlags {
         CapabilityFlags {
             streaming: true,
-            persian: true,
-            english: true,
+            persian: self.language == "fa",
+            english: self.language == "en",
             gpu: false,
             quantized: false,
             wake_word: false,

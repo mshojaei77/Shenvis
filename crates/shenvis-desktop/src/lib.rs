@@ -22,7 +22,7 @@ pub mod vad_backend;
 #[cfg(windows)]
 mod windows_ctrl_hold;
 
-use engine_discovery::discover_engine;
+use engine_discovery::discover_engine_for_endpoint;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -48,7 +48,7 @@ use shenvis_core::events::{
     EVENT_FINAL, EVENT_HISTORY_CHANGED, EVENT_PARTIAL, EVENT_STATE_CHANGED,
 };
 use shenvis_core::session::DictationSession;
-use shenvis_core::settings::{AppSettings, GainSetting};
+use shenvis_core::settings::{AppSettings, EnginePreference, GainSetting};
 use shenvis_core::status::AppStatus;
 use shenvis_nlp::pipeline::TextPipeline;
 use shenvis_nlp::raw::RawTranscript;
@@ -175,9 +175,7 @@ fn regular_window_samples(max_utterance_ms: Option<u64>) -> Option<usize> {
 
 #[cfg(test)]
 mod dictation_worker_tests {
-    use super::{
-        regular_window_samples, should_stop_dictation_worker, uses_vad_for_dictation,
-    };
+    use super::{regular_window_samples, should_stop_dictation_worker, uses_vad_for_dictation};
 
     #[test]
     fn completed_segment_does_not_stop_user_session() {
@@ -219,11 +217,16 @@ fn run_dictation_worker(
     // Take the engine out of managed state (it is returned before we exit).
     // If the slot is empty, try discovery once so a model installed while the
     // app was running is picked up without a restart.
+    let (preferred_engine, sidecar_endpoint) = state
+        .settings
+        .read()
+        .map(|settings| (settings.preferred_engine, settings.sidecar_endpoint.clone()))
+        .unwrap_or((EnginePreference::Auto, None));
     let engine = {
         let mut guard = state.engine.lock().unwrap();
         match guard.take() {
             Some(engine) => Ok(engine),
-            None => discover_engine(),
+            None => discover_engine_for_endpoint(preferred_engine, sidecar_endpoint.as_deref()),
         }
     };
     let mut engine = match engine {
@@ -368,10 +371,8 @@ fn run_dictation_worker(
         // Long-session endpointing still respects the engine's fixed-input
         // limit (Shenava: 2005 mel frames ~= 20 s).
         let mut config = EndpointConfig::from_presets(detection_preset, pause_preset);
-        config.max_utterance_ms = engine_discovery::cap_utterance_ms(
-            config.max_utterance_ms,
-            engine.max_utterance_ms(),
-        );
+        config.max_utterance_ms =
+            engine_discovery::cap_utterance_ms(config.max_utterance_ms, engine.max_utterance_ms());
         let state_machine = EndpointStateMachine::new(config);
         (
             Some(selected_vad.vad),
@@ -448,10 +449,7 @@ fn run_dictation_worker(
         if use_vad {
             vad.as_mut().expect("VAD enabled").reset();
             gate.as_mut().expect("VAD gate enabled").reset();
-            endpoint
-                .as_mut()
-                .expect("endpoint enabled")
-                .reset();
+            endpoint.as_mut().expect("endpoint enabled").reset();
         }
         let mut last_vad_prob = 0.0f32;
         let mut pre_roll = PreRoll::from_ms(
@@ -462,60 +460,59 @@ fn run_dictation_worker(
         );
         let mut speech_started = false;
         let mut fed_samples: usize = 0;
-        let mut segment_audio: Vec<f32> = Vec::with_capacity(
-            max_fed_samples.unwrap_or(16_000 * 20),
-        );
+        let mut segment_audio: Vec<f32> =
+            Vec::with_capacity(max_fed_samples.unwrap_or(16_000 * 20));
         let mut partial_stabilizer = shenvis_asr::partial_stabilize::PartialStabilizer::new();
         let mut endpointed = false;
 
         'listen: loop {
-        if state.cancel_requested.load(Ordering::SeqCst)
-            || state.stop_requested.load(Ordering::SeqCst)
-        {
-            break 'listen;
-        }
-        if let Ok(err) = err_rx.try_recv() {
-            match err {
-                shenvis_audio::capture::CaptureError::DeviceDisconnected => {
-                    // Hot-plug recovery (TODO 63): the microphone was unplugged or
-                    // became unavailable. Drop the dead stream, reopen on the
-                    // system default, and continue dictation. The saved preference
-                    // is NOT overwritten — when the device comes back, it will be
-                    // selected again on the next dictation session.
-                    let lost_device = active_device_name
-                        .as_deref()
-                        .unwrap_or("unknown")
-                        .to_string();
+            if state.cancel_requested.load(Ordering::SeqCst)
+                || state.stop_requested.load(Ordering::SeqCst)
+            {
+                break 'listen;
+            }
+            if let Ok(err) = err_rx.try_recv() {
+                match err {
+                    shenvis_audio::capture::CaptureError::DeviceDisconnected => {
+                        // Hot-plug recovery (TODO 63): the microphone was unplugged or
+                        // became unavailable. Drop the dead stream, reopen on the
+                        // system default, and continue dictation. The saved preference
+                        // is NOT overwritten — when the device comes back, it will be
+                        // selected again on the next dictation session.
+                        let lost_device = active_device_name
+                            .as_deref()
+                            .unwrap_or("unknown")
+                            .to_string();
 
-                    // Create a fresh ring buffer — the old producer was moved into
-                    // the dead stream and cannot be reused.
-                    let new_ring = AudioRingBuffer::new(48_000 * 4);
-                    let (new_producer, new_consumer) = new_ring.into_parts();
+                        // Create a fresh ring buffer — the old producer was moved into
+                        // the dead stream and cannot be reused.
+                        let new_ring = AudioRingBuffer::new(48_000 * 4);
+                        let (new_producer, new_consumer) = new_ring.into_parts();
 
-                    // Reopen on the system default (no preference) so we always
-                    // get a working device. The saved pref stays untouched.
-                    let reopen = shenvis_audio::capture::open_capture_stream_with_fallback(
-                        None,
-                        new_producer,
-                    );
-                    match reopen {
-                        Ok((new_stream, new_err_rx, new_rate, new_opened)) => {
-                            let new_chunk = (new_rate as usize) / 50;
-                            match Resampler16k::new(new_rate as usize, new_chunk) {
-                                Ok(new_resampler) => {
-                                    let new_device = new_opened.name.clone();
-                                    active_device_name = Some(new_device.clone());
-                                    stream = new_stream;
-                                    err_rx = new_err_rx;
-                                    resampler = new_resampler;
-                                    chunk_size = new_chunk;
-                                    consumer = new_consumer;
-                                    // Drain stale samples from the old ring —
-                                    // they belong to the dead device.
-                                    pending.clear();
-                                    vad_pending.clear();
+                        // Reopen on the system default (no preference) so we always
+                        // get a working device. The saved pref stays untouched.
+                        let reopen = shenvis_audio::capture::open_capture_stream_with_fallback(
+                            None,
+                            new_producer,
+                        );
+                        match reopen {
+                            Ok((new_stream, new_err_rx, new_rate, new_opened)) => {
+                                let new_chunk = (new_rate as usize) / 50;
+                                match Resampler16k::new(new_rate as usize, new_chunk) {
+                                    Ok(new_resampler) => {
+                                        let new_device = new_opened.name.clone();
+                                        active_device_name = Some(new_device.clone());
+                                        stream = new_stream;
+                                        err_rx = new_err_rx;
+                                        resampler = new_resampler;
+                                        chunk_size = new_chunk;
+                                        consumer = new_consumer;
+                                        // Drain stale samples from the old ring —
+                                        // they belong to the dead device.
+                                        pending.clear();
+                                        vad_pending.clear();
 
-                                    let _ = app.emit(
+                                        let _ = app.emit(
                                         EVENT_ERROR,
                                         ErrorPayload {
                                             code: "capture.hotplugRecovery".into(),
@@ -525,10 +522,10 @@ fn run_dictation_worker(
                                             ),
                                         },
                                     );
-                                    continue 'listen;
-                                }
-                                Err(resample_err) => {
-                                    let _ = app.emit(
+                                        continue 'listen;
+                                    }
+                                    Err(resample_err) => {
+                                        let _ = app.emit(
                                         EVENT_ERROR,
                                         ErrorPayload {
                                             code: "capture.hotplugFailed".into(),
@@ -538,206 +535,206 @@ fn run_dictation_worker(
                                             ),
                                         },
                                     );
-                                    break 'listen;
+                                        break 'listen;
+                                    }
                                 }
                             }
-                        }
-                        Err(reopen_err) => {
-                            let _ = app.emit(
-                                EVENT_ERROR,
-                                ErrorPayload {
-                                    code: "capture.hotplugFailed".into(),
-                                    message: format!(
+                            Err(reopen_err) => {
+                                let _ = app.emit(
+                                    EVENT_ERROR,
+                                    ErrorPayload {
+                                        code: "capture.hotplugFailed".into(),
+                                        message: format!(
                                         "microphone {:?} disconnected and no replacement found: {}",
                                         lost_device, reopen_err
                                     ),
-                                },
-                            );
-                            break 'listen;
+                                    },
+                                );
+                                break 'listen;
+                            }
                         }
                     }
-                }
-                other => {
-                    // Non-disconnect errors (backend glitch, buffer overflow, etc.)
-                    // stop dictation as before.
-                    let _ = app.emit(
-                        EVENT_ERROR,
-                        ErrorPayload {
-                            code: "capture.stream".into(),
-                            message: other.to_string(),
-                        },
-                    );
-                    break 'listen;
-                }
-            }
-        }
-        let n = consumer.pop_slice(&mut buf);
-        if n > 0 {
-            pending.extend_from_slice(&buf[..n]);
-        }
-        while pending.len() >= chunk_size {
-            let block: Vec<f32> = pending.drain(..chunk_size).collect();
-            let mut resampled = match resampler.process(&block) {
-                Ok(r) => r,
-                Err(e) => {
-                    let _ = app.emit(
-                        EVENT_ERROR,
-                        ErrorPayload {
-                            code: "resample.process".into(),
-                            message: e,
-                        },
-                    );
-                    break 'listen;
-                }
-            };
-            // Gain is applied on this worker thread, after resampling and before
-            // the ASR engine sees the samples — never in the CPAL callback
-            // (ADR-0002).
-            let _gain_report = input_gain.apply(&mut resampled);
-            let resampled = resampled;
-            if !use_vad {
-                // Regular Dictation feeds every resampled block directly to
-                // ASR, including silence. Only the fixed model window can
-                // rotate this stream; VAD is not involved.
-                fed_samples += resampled.len();
-                let _ = engine.push_audio(&resampled);
-                if max_fed_samples.is_some_and(|limit| fed_samples >= limit) {
-                    endpointed = true;
-                }
-            } else {
-                let vad = vad.as_mut().expect("VAD enabled");
-                let gate = gate.as_mut().expect("VAD gate enabled");
-                let endpoint = endpoint.as_mut().expect("endpoint enabled");
-                let vad_latency = vad_latency.as_mut().expect("VAD latency enabled");
-            // VAD runs on fixed 512-sample frames; the endpoint advances by one
-            // frame duration (32 ms) per frame, never by the resampler's block
-            // size. Feeding the wrong block_ms silently mistunes every
-            // endpoint threshold.
-            //
-            // Audio reaches the engine per VAD frame, not per resampler block,
-            // so the pre-roll snapshot can be prepended immediately before the
-            // frame that triggered speech — with no gap and no duplication.
-            // Pre-roll is fed the *whole* resampled block, while the VAD is
-            // consumed in fixed frames. At onset the newest retained samples
-            // have not been framed yet and will arrive through the frame path,
-            // so `take_before` trims exactly those — the boundary is
-            // sample-exact with no gap and no duplication.
-            if !speech_started {
-                pre_roll.push(&resampled);
-            }
-            vad_pending.extend_from_slice(&resampled);
-            while vad_pending.len() >= FRAME_SAMPLES {
-                let frame: Vec<f32> = vad_pending.drain(..FRAME_SAMPLES).collect();
-                let t0 = Instant::now();
-                let probability = vad.speech_probability(&frame);
-                vad_latency.record(t0.elapsed());
-                match probability {
-                    Ok(p) => last_vad_prob = p,
-                    Err(e) => {
-                        // Do not silently swap backends mid-utterance: report and
-                        // stop, so the user sees why dictation ended.
+                    other => {
+                        // Non-disconnect errors (backend glitch, buffer overflow, etc.)
+                        // stop dictation as before.
                         let _ = app.emit(
                             EVENT_ERROR,
                             ErrorPayload {
-                                code: "vad.inference".into(),
-                                message: e.to_string(),
+                                code: "capture.stream".into(),
+                                message: other.to_string(),
                             },
                         );
-                        state.cancel_requested.store(true, Ordering::SeqCst);
                         break 'listen;
                     }
                 }
-
-                let fired = endpoint.feed(gate.update(last_vad_prob), FRAME_MS);
-                let phase = endpoint.phase();
-
-                if !speech_started
-                    && matches!(phase, EndpointPhase::PreRoll | EndpointPhase::Speech)
-                {
-                    // The endpoint accepted onset. A sub-min-speech blip returns
-                    // to `Silence` and never reaches here, so rejected sounds
-                    // trigger neither ASR nor a pre-roll transfer.
-                    speech_started = true;
-                    let unframed = frame.len() + vad_pending.len();
-                    let retained = pre_roll.take_before(unframed);
-                    if !retained.is_empty() {
-                        fed_samples += retained.len();
-                        segment_audio.extend_from_slice(&retained);
-                        let _ = engine.push_audio(&retained);
+            }
+            let n = consumer.pop_slice(&mut buf);
+            if n > 0 {
+                pending.extend_from_slice(&buf[..n]);
+            }
+            while pending.len() >= chunk_size {
+                let block: Vec<f32> = pending.drain(..chunk_size).collect();
+                let mut resampled = match resampler.process(&block) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        let _ = app.emit(
+                            EVENT_ERROR,
+                            ErrorPayload {
+                                code: "resample.process".into(),
+                                message: e,
+                            },
+                        );
+                        break 'listen;
                     }
-                }
+                };
+                // Gain is applied on this worker thread, after resampling and before
+                // the ASR engine sees the samples — never in the CPAL callback
+                // (ADR-0002).
+                let _gain_report = input_gain.apply(&mut resampled);
+                let resampled = resampled;
+                if !use_vad {
+                    // Regular Dictation feeds every resampled block directly to
+                    // ASR, including silence. Only the fixed model window can
+                    // rotate this stream; VAD is not involved.
+                    fed_samples += resampled.len();
+                    let _ = engine.push_audio(&resampled);
+                    if max_fed_samples.is_some_and(|limit| fed_samples >= limit) {
+                        endpointed = true;
+                    }
+                } else {
+                    let vad = vad.as_mut().expect("VAD enabled");
+                    let gate = gate.as_mut().expect("VAD gate enabled");
+                    let endpoint = endpoint.as_mut().expect("endpoint enabled");
+                    let vad_latency = vad_latency.as_mut().expect("VAD latency enabled");
+                    // VAD runs on fixed 512-sample frames; the endpoint advances by one
+                    // frame duration (32 ms) per frame, never by the resampler's block
+                    // size. Feeding the wrong block_ms silently mistunes every
+                    // endpoint threshold.
+                    //
+                    // Audio reaches the engine per VAD frame, not per resampler block,
+                    // so the pre-roll snapshot can be prepended immediately before the
+                    // frame that triggered speech — with no gap and no duplication.
+                    // Pre-roll is fed the *whole* resampled block, while the VAD is
+                    // consumed in fixed frames. At onset the newest retained samples
+                    // have not been framed yet and will arrive through the frame path,
+                    // so `take_before` trims exactly those — the boundary is
+                    // sample-exact with no gap and no duplication.
+                    if !speech_started {
+                        pre_roll.push(&resampled);
+                    }
+                    vad_pending.extend_from_slice(&resampled);
+                    while vad_pending.len() >= FRAME_SAMPLES {
+                        let frame: Vec<f32> = vad_pending.drain(..FRAME_SAMPLES).collect();
+                        let t0 = Instant::now();
+                        let probability = vad.speech_probability(&frame);
+                        vad_latency.record(t0.elapsed());
+                        match probability {
+                            Ok(p) => last_vad_prob = p,
+                            Err(e) => {
+                                // Do not silently swap backends mid-utterance: report and
+                                // stop, so the user sees why dictation ended.
+                                let _ = app.emit(
+                                    EVENT_ERROR,
+                                    ErrorPayload {
+                                        code: "vad.inference".into(),
+                                        message: e.to_string(),
+                                    },
+                                );
+                                state.cancel_requested.store(true, Ordering::SeqCst);
+                                break 'listen;
+                            }
+                        }
 
-                if speech_started {
-                    // The cap covers pre-roll + speech, so a full pre-roll
-                    // cannot push the utterance past the engine's fixed input.
-                    if let Some(limit) = max_fed_samples {
-                        if fed_samples >= limit {
+                        let fired = endpoint.feed(gate.update(last_vad_prob), FRAME_MS);
+                        let phase = endpoint.phase();
+
+                        if !speech_started
+                            && matches!(phase, EndpointPhase::PreRoll | EndpointPhase::Speech)
+                        {
+                            // The endpoint accepted onset. A sub-min-speech blip returns
+                            // to `Silence` and never reaches here, so rejected sounds
+                            // trigger neither ASR nor a pre-roll transfer.
+                            speech_started = true;
+                            let unframed = frame.len() + vad_pending.len();
+                            let retained = pre_roll.take_before(unframed);
+                            if !retained.is_empty() {
+                                fed_samples += retained.len();
+                                segment_audio.extend_from_slice(&retained);
+                                let _ = engine.push_audio(&retained);
+                            }
+                        }
+
+                        if speech_started {
+                            // The cap covers pre-roll + speech, so a full pre-roll
+                            // cannot push the utterance past the engine's fixed input.
+                            if let Some(limit) = max_fed_samples {
+                                if fed_samples >= limit {
+                                    endpointed = true;
+                                    break;
+                                }
+                            }
+                            fed_samples += frame.len();
+                            segment_audio.extend_from_slice(&frame);
+                            let _ = engine.push_audio(&frame);
+                        }
+
+                        if fired {
                             endpointed = true;
                             break;
                         }
                     }
-                    fed_samples += frame.len();
-                    segment_audio.extend_from_slice(&frame);
-                    let _ = engine.push_audio(&frame);
                 }
+                let vad_prob = use_vad.then_some(last_vad_prob);
 
-                if fired {
-                    endpointed = true;
-                    break;
-                }
-            }
-            }
-            let vad_prob = use_vad.then_some(last_vad_prob);
-
-            // Publish VAD diagnostics alongside the level meter (~10 Hz).
-            {
-                let mut last = state.last_level_emit.lock().unwrap();
-                if last.elapsed() >= Duration::from_millis(100) {
-                    *last = Instant::now();
-                    let rms = rms_of(&resampled);
-                    let _ = app.emit(EVENT_DEVICE_LEVEL, DeviceLevelPayload { rms, vad_prob });
-                    if use_vad {
-                        state.vad_diagnostics.publish(vad_backend::diagnostics(
-                            vad_identity.as_ref().expect("VAD identity enabled"),
-                            gate.as_ref().expect("VAD gate enabled"),
-                            endpoint_config
-                                .as_ref()
-                                .expect("endpoint config enabled")
-                                .pre_roll_ms,
-                            vad_latency.as_ref().expect("VAD latency enabled"),
-                        ));
-                    }
-                }
-            }
-
-            if let Some(partial) = engine.partial_result() {
-                // Only emit when the visible text actually changed; the
-                // stabiliser suppresses no-ops and holds revisions of the
-                // confirmed prefix so the transcript does not flicker.
-                if let Some(stabilized) = partial_stabilizer.stabilize(&partial) {
-                    if let Some(inserter) = live_inserter.as_mut() {
-                        if let Err(error) = inserter.update_text(&stabilized) {
-                            if !live_insertion_error_reported {
-                                let _ = app.emit(
-                                    EVENT_ERROR,
-                                    ErrorPayload {
-                                        code: "insert.liveUpdate".into(),
-                                        message: error.to_string(),
-                                    },
-                                );
-                                live_insertion_error_reported = true;
-                            }
+                // Publish VAD diagnostics alongside the level meter (~10 Hz).
+                {
+                    let mut last = state.last_level_emit.lock().unwrap();
+                    if last.elapsed() >= Duration::from_millis(100) {
+                        *last = Instant::now();
+                        let rms = rms_of(&resampled);
+                        let _ = app.emit(EVENT_DEVICE_LEVEL, DeviceLevelPayload { rms, vad_prob });
+                        if use_vad {
+                            state.vad_diagnostics.publish(vad_backend::diagnostics(
+                                vad_identity.as_ref().expect("VAD identity enabled"),
+                                gate.as_ref().expect("VAD gate enabled"),
+                                endpoint_config
+                                    .as_ref()
+                                    .expect("endpoint config enabled")
+                                    .pre_roll_ms,
+                                vad_latency.as_ref().expect("VAD latency enabled"),
+                            ));
                         }
                     }
-                    let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: stabilized });
+                }
+
+                if let Some(partial) = engine.partial_result() {
+                    // Only emit when the visible text actually changed; the
+                    // stabiliser suppresses no-ops and holds revisions of the
+                    // confirmed prefix so the transcript does not flicker.
+                    if let Some(stabilized) = partial_stabilizer.stabilize(&partial) {
+                        if let Some(inserter) = live_inserter.as_mut() {
+                            if let Err(error) = inserter.update_text(&stabilized) {
+                                if !live_insertion_error_reported {
+                                    let _ = app.emit(
+                                        EVENT_ERROR,
+                                        ErrorPayload {
+                                            code: "insert.liveUpdate".into(),
+                                            message: error.to_string(),
+                                        },
+                                    );
+                                    live_insertion_error_reported = true;
+                                }
+                            }
+                        }
+                        let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: stabilized });
+                    }
+                }
+
+                if endpointed {
+                    break 'listen;
                 }
             }
-
-            if endpointed {
-                break 'listen;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(5));
         }
 
         // Finalise one completed utterance. In long-session mode this is a
@@ -751,9 +748,8 @@ fn run_dictation_worker(
 
         if let Some(raw_text) = final_text {
             let speaker = if long_session {
-                speaker_diarizer
-                    .as_mut()
-                    .and_then(|diarizer| match diarizer.assign(&segment_audio) {
+                speaker_diarizer.as_mut().and_then(|diarizer| {
+                    match diarizer.assign(&segment_audio) {
                         Ok(label) => label,
                         Err(error) => {
                             let _ = app.emit(
@@ -765,18 +761,21 @@ fn run_dictation_worker(
                             );
                             None
                         }
-                    })
+                    }
+                })
             } else {
                 None
             };
             emit_transcript(
-                &app,
-                &state,
+                TranscriptSink {
+                    app: &app,
+                    state: &state,
+                    mode,
+                    engine_name: &engine_name,
+                    insert_into_target: !long_session,
+                    live_inserter: live_inserter.as_mut(),
+                },
                 raw_text,
-                mode,
-                &engine_name,
-                !long_session,
-                live_inserter.as_mut(),
                 speaker,
             );
         }
@@ -809,7 +808,12 @@ fn run_dictation_worker(
             inserter.reset();
         }
         live_insertion_error_reported = false;
-        let _ = app.emit(EVENT_PARTIAL, PartialPayload { text: String::new() });
+        let _ = app.emit(
+            EVENT_PARTIAL,
+            PartialPayload {
+                text: String::new(),
+            },
+        );
     }
     engine.stop();
     // Return the engine to managed state so the next dictation can reuse it.
@@ -822,21 +826,34 @@ fn run_dictation_worker(
     finish_session(&state, &app);
 }
 
+/// Session-scoped context for publishing one completed ASR segment.
+///
+/// Groups everything `emit_transcript` needs that does not change between
+/// segments of the same dictation session, keeping the per-segment call
+/// signature small (raw text + optional speaker label).
+struct TranscriptSink<'a> {
+    app: &'a AppHandle,
+    state: &'a Arc<AppState>,
+    mode: DictationMode,
+    engine_name: &'a str,
+    insert_into_target: bool,
+    live_inserter: Option<&'a mut LiveTextInserter>,
+}
+
 /// Process one completed ASR segment and publish it to the UI/history.
 ///
 /// Long sessions deliberately skip clipboard insertion: the transcript is an
 /// artifact the user reviews and exports, not text that should appear in the
 /// currently focused application after every pause.
-fn emit_transcript(
-    app: &AppHandle,
-    state: &Arc<AppState>,
-    raw_text: String,
-    mode: DictationMode,
-    engine_name: &str,
-    insert_into_target: bool,
-    mut live_inserter: Option<&mut LiveTextInserter>,
-    speaker: Option<String>,
-) {
+fn emit_transcript(sink: TranscriptSink<'_>, raw_text: String, speaker: Option<String>) {
+    let TranscriptSink {
+        app,
+        state,
+        mode,
+        engine_name,
+        insert_into_target,
+        mut live_inserter,
+    } = sink;
     if raw_text.trim().is_empty() {
         return;
     }
@@ -930,10 +947,7 @@ fn start_dictation(
 /// Start a continuous transcription session. Capture stays open across VAD
 /// segments and completed segments are emitted without clipboard insertion.
 #[tauri::command]
-fn start_long_transcription(
-    app: AppHandle,
-    state: State<'_, Arc<AppState>>,
-) -> Result<(), String> {
+fn start_long_transcription(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
     if state.running.swap(true, Ordering::SeqCst) {
         return Err("dictation already running".into());
     }
@@ -1106,7 +1120,19 @@ fn install_model(
             Ok(path) => {
                 // Activate immediately: an installed model the app refuses to use
                 // until restart is a bug from the user's point of view.
-                match discover_engine() {
+                match discover_engine_for_endpoint(
+                    state
+                        .settings
+                        .read()
+                        .map(|settings| settings.preferred_engine)
+                        .unwrap_or(EnginePreference::Auto),
+                    state
+                        .settings
+                        .read()
+                        .ok()
+                        .and_then(|settings| settings.sidecar_endpoint.clone())
+                        .as_deref(),
+                ) {
                     Ok(engine) => {
                         *state.engine.lock().unwrap() = Some(engine);
                         *state.active_model.lock().unwrap() = Some(id.clone());
@@ -1217,7 +1243,19 @@ fn activate_model(
     let service = ModelService::new(model_manager::root());
     // Fail before touching the engine slot if the model is not usable.
     service.path_of(&id).map_err(|e| e.to_string())?;
-    match discover_engine() {
+    match discover_engine_for_endpoint(
+        state
+            .settings
+            .read()
+            .map(|settings| settings.preferred_engine)
+            .unwrap_or(EnginePreference::Auto),
+        state
+            .settings
+            .read()
+            .ok()
+            .and_then(|settings| settings.sidecar_endpoint.clone())
+            .as_deref(),
+    ) {
         Ok(engine) => {
             *state.engine.lock().unwrap() = Some(engine);
             *state.active_model.lock().unwrap() = Some(id);
@@ -1262,7 +1300,8 @@ fn get_endpoint_diagnostics(state: State<'_, Arc<AppState>>) -> EndpointDiagnost
         .unwrap()
         .as_ref()
         .and_then(|e| e.max_utterance_ms());
-    config.max_utterance_ms = engine_discovery::cap_utterance_ms(config.max_utterance_ms, engine_limit);
+    config.max_utterance_ms =
+        engine_discovery::cap_utterance_ms(config.max_utterance_ms, engine_limit);
     EndpointDiagnostics {
         detection_preset: format!("{:?}", settings.detection_preset).to_lowercase(),
         pause_preset: format!("{:?}", settings.pause_preset).to_lowercase(),
@@ -1766,7 +1805,10 @@ pub fn run() {
     // Discover an installed ASR model at startup so the first dictation does not
     // pay the model-load cost. A missing model is not fatal: dictation reports
     // an actionable error and discovery is retried on the next attempt.
-    match discover_engine() {
+    match discover_engine_for_endpoint(
+        startup_settings.preferred_engine,
+        startup_settings.sidecar_endpoint.as_deref(),
+    ) {
         Ok(engine) => {
             eprintln!("[shenvis] ASR engine ready: {}", engine.name());
             *state.engine.lock().unwrap() = Some(engine);

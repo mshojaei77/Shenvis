@@ -6,7 +6,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 
 export default [
   {
-    ignores: ["dist/**", "node_modules/**", "src-tauri/**", "crates/**"],
+    ignores: ["dist/**", "node_modules/**", "target/**", "src-tauri/**", "crates/**"],
   },
   {
     files: ["**/*.{ts,tsx}"],

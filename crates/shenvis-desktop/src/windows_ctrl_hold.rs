@@ -161,15 +161,14 @@ fn run(app: AppHandle, rx: Receiver<ControlEvent>, ready: Sender<Result<(), Stri
             }
         }
 
-        if state.ready_to_arm(Instant::now()) {
-            if !app
+        if state.ready_to_arm(Instant::now())
+            && !app
                 .state::<std::sync::Arc<crate::AppState>>()
                 .running
                 .load(std::sync::atomic::Ordering::SeqCst)
-                && start_dictation(app.clone(), app.state(), DictationMode::Hold).is_ok()
-            {
-                state.armed = true;
-            }
+            && start_dictation(app.clone(), app.state(), DictationMode::Hold).is_ok()
+        {
+            state.armed = true;
         }
 
         thread::sleep(Duration::from_millis(5));

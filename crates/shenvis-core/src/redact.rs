@@ -38,15 +38,9 @@
 /// All methods are `&self` and allocation-free for non-sensitive input.
 /// The struct exists to allow future configuration (e.g. locale-aware
 /// patterns, opt-in partial reveal) without changing call sites.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Redactor {
     _private: (),
-}
-
-impl Default for Redactor {
-    fn default() -> Self {
-        Self { _private: () }
-    }
 }
 
 impl Redactor {
@@ -157,7 +151,10 @@ mod tests {
     #[test]
     fn user_path_keeps_extension_only() {
         let r = Redactor::default();
-        assert_eq!(r.user_path("/home/lotus/capture.wav"), "[path:redacted.wav]");
+        assert_eq!(
+            r.user_path("/home/lotus/capture.wav"),
+            "[path:redacted.wav]"
+        );
         assert_eq!(
             r.user_path("C:\\Users\\lotus\\recording.flac"),
             "[path:redacted.flac]"

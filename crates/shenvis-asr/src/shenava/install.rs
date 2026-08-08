@@ -326,7 +326,9 @@ impl ModelInstaller {
     /// accepted as proof; a directory **without** a receipt is always hashed
     /// before it may be reported as installed.
     pub fn status(&self, manifest: &ModelManifest, deep: bool) -> InstallStatus {
-        if manifest.engine != ENGINE_SHENAVA_ONNX_CTC {
+        if manifest.engine != ENGINE_SHENAVA_ONNX_CTC
+            && manifest.engine != super::manifest::ENGINE_WHISPER_CLI_GGML
+        {
             return InstallStatus::Incompatible {
                 reason: format!("unsupported engine {:?}", manifest.engine),
             };
@@ -792,6 +794,12 @@ fn download_one(
 /// model cannot be published as installed.
 #[cfg(feature = "shenava")]
 fn smoke_validate(dir: &Path, manifest: &ModelManifest) -> Result<(), InstallError> {
+    if manifest.engine != super::manifest::ENGINE_SHENAVA_ONNX_CTC {
+        // Whisper GGML is validated structurally by the hash/size gate; the
+        // CLI binary is an independently installed runtime and is probed by
+        // WhisperAdapter::start.
+        return Ok(());
+    }
     use super::adapter::ShenavaAdapter;
     use super::fbank::SAMPLE_RATE;
     use super::model::ModelLayout;
@@ -812,6 +820,9 @@ fn smoke_validate(dir: &Path, manifest: &ModelManifest) -> Result<(), InstallErr
 /// structural checks (files present, sizes, hashes) still gate the install.
 #[cfg(not(feature = "shenava"))]
 fn smoke_validate(dir: &Path, manifest: &ModelManifest) -> Result<(), InstallError> {
+    if manifest.engine != super::manifest::ENGINE_SHENAVA_ONNX_CTC {
+        return Ok(());
+    }
     use super::model::ModelLayout;
     ModelLayout::discover(dir)
         .map_err(|e| InstallError::SmokeFailed(format!("{}: {e}", manifest.id)))?;

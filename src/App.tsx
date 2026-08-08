@@ -28,6 +28,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   detectionPreset: "balanced",
   pausePreset: "balanced",
   dictationVadEnabled: false,
+  preferredEngine: "auto",
+  sidecarEndpoint: "http://127.0.0.1:8765",
 };
 
 type TabId = "dictation" | "long-transcription" | "settings" | "history" | "models" | "diagnostics";

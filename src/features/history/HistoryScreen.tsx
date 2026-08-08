@@ -31,8 +31,20 @@ export default function HistoryScreen({ strings: t }: HistoryScreenProps) {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    void getHistory(100)
+      .then((list) => {
+        if (cancelled) return;
+        setRecords(list);
+        setLoadError(null);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("failed");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useShenvisEvents(
     useCallback((event) => {

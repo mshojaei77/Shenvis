@@ -1,0 +1,16 @@
+{
+  "id": "whisper-english-tiny",
+  "name": "whisper.cpp tiny.en (English, 74 MB, MIT)",
+  "engine": "whisper-cli-ggml",
+  "license": "MIT",
+  "commercialUse": true,
+  "repoId": "ggerganov/whisper.cpp",
+  "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+  "files": [
+    {
+      "path": "ggml-tiny.en.bin",
+      "sizeBytes": 77704715,
+      "sha256": "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f"
+    }
+  ]
+}

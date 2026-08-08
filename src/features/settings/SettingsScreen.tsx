@@ -112,7 +112,12 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
   const suggestModels =
     nothingMatches && MODEL_TERMS.some((s) => foldForSearch(s).includes(foldForSearch(query)));
 
+  // The local draft is intentionally rehydrated when the parent receives a
+  // settings document from another source (startup load or another screen).
+  // This is a legitimate prop-to-editor synchronization, not derived render
+  // state, so keep it in an effect and document the React lint exception.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft(settings);
     setSnippetRows(snippetRowsFrom(settings.snippets));
   }, [settings]);
@@ -380,6 +385,41 @@ export default function SettingsScreen({ settings, onSaved, strings: t }: Settin
                   gain: { mode: "manual", value: Number(event.currentTarget.value) },
                 })
               }
+            />
+          </div>
+        )}
+
+        <div className="setting-row">
+          <label className="setting-label" htmlFor="setting-asr-engine">
+            ASR engine
+          </label>
+          <select
+            id="setting-asr-engine"
+            className="select"
+            value={draft.preferredEngine}
+            onChange={(event) =>
+              patch({ preferredEngine: event.currentTarget.value as AppSettings["preferredEngine"] })
+            }
+          >
+            <option value="auto">Auto (best available)</option>
+            <option value="shenava">Shenava (Persian)</option>
+            <option value="vosk">Vosk (streaming)</option>
+            <option value="whisper">Whisper.cpp (English)</option>
+            <option value="sidecar">Qwen3-ASR sidecar</option>
+          </select>
+        </div>
+
+        {draft.preferredEngine === "sidecar" && (
+          <div className="setting-row">
+            <label className="setting-label" htmlFor="setting-sidecar-endpoint">
+              Sidecar endpoint (loopback only)
+            </label>
+            <input
+              id="setting-sidecar-endpoint"
+              className="text-input"
+              value={draft.sidecarEndpoint ?? ""}
+              onChange={(event) => patch({ sidecarEndpoint: event.currentTarget.value })}
+              placeholder="http://127.0.0.1:8765"
             />
           </div>
         )}

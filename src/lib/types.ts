@@ -68,7 +68,13 @@ export interface AppSettings {
   pausePreset: PausePreset;
   /** Whether Dictation uses speech detection to segment speech. */
   dictationVadEnabled: boolean;
+  /** Preferred ASR engine. */
+  preferredEngine: EnginePreference;
+  /** Loopback endpoint for the optional transformer sidecar. */
+  sidecarEndpoint: string | null;
 }
+
+export type EnginePreference = "auto" | "shenava" | "vosk" | "whisper" | "sidecar";
 
 /** Mirrors `shenvis_core::settings::GainSetting`. */
 export type GainSetting =

@@ -262,7 +262,7 @@ mod tests {
         let root = tmp_root("empty");
         let svc = ModelService::new(&root);
         let list = svc.list(false);
-        assert_eq!(list.len(), 3);
+        assert_eq!(list.len(), 6);
         for e in &list {
             assert_eq!(e.status, "not-installed");
             assert!(!e.status_detail.is_installed());

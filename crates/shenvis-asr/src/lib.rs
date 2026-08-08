@@ -10,11 +10,17 @@ pub mod models;
 pub mod partial_stabilize;
 pub mod shenava;
 
+#[cfg(feature = "sidecar")]
+pub mod sidecar;
 #[cfg(feature = "vosk")]
 pub mod vosk;
+#[cfg(feature = "whisper")]
+pub mod whisper;
 
 pub use engine::{AsrEngine, CapabilityFlags};
 pub use models::{known_models, ModelInfo, ModelStatus};
 
 #[cfg(feature = "shenava")]
 pub use shenava::ShenavaAdapter;
+#[cfg(feature = "whisper")]
+pub use whisper::WhisperAdapter;
