@@ -1,11 +1,21 @@
 # Node / pnpm
 node_modules/
 dist/
+apps/desktop/out/
+apps/desktop/release/
 *.local
 
-# Rust / Cargo
-target/
-src-tauri/target/
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+services/python/dist/
+services/python/build/
+build/
+*.spec
+
+# Legacy/native build output
+**/target/
 
 # Logs
 *.log
@@ -19,8 +29,10 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Local smoke-test artifacts (downloaded ONNX models etc.)
+# Local model and runtime artifacts
 .smoke/
+models/
+checkpoints/
 
 # AtlasStudio local data (never commit user data)
 *.db

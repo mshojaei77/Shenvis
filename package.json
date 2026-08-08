@@ -2,34 +2,17 @@
   "name": "atlasstudio",
   "private": true,
   "version": "0.1.0",
-  "type": "module",
+  "packageManager": "pnpm@11.20.0",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "tauri": "tauri",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
-    "audit": "pnpm audit"
+    "dev": "pnpm --dir apps/desktop dev",
+    "build": "pnpm --dir apps/desktop build",
+    "typecheck": "pnpm --dir apps/desktop typecheck",
+    "lint": "pnpm --dir apps/desktop lint",
+    "python:check": "uv run --project services/python python -m compileall -q services/python/src",
+    "python:test": "uv run --project services/python pytest",
+    "check": "pnpm typecheck && pnpm lint && pnpm python:check && pnpm python:test"
   },
-  "dependencies": {
-    "@tauri-apps/api": "^2",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@tauri-apps/cli": "^2",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.6",
-    "@typescript-eslint/eslint-plugin": "^8.65.0",
-    "@typescript-eslint/parser": "^8.65.0",
-    "@vitejs/plugin-react": "^4.6.0",
-    "eslint": "^10.8.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.3",
-    "typescript": "~5.8.3",
-    "vazirmatn": "33.0.3",
-    "vite": "^7.0.4"
+  "engines": {
+    "node": ">=20"
   }
 }
