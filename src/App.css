@@ -1,9 +1,9 @@
 /* ==========================================================================
-   Shenvis design system — Persian-first, RTL-ready, dark by default.
+   AtlasStudio design system — multilingual-ready, RTL-ready, dark by default.
    Theme is driven by [data-theme="dark"|"light"] on <html>.
    ========================================================================== */
 
-/* Vazirmatn (F-UI-044 Persian-first UI) — bundled locally, not from a CDN.
+/* Vazirmatn (F-UI-044 multilingual UI) — bundled locally, not from a CDN.
    The app must work fully offline (ADR-0001) and the CSP is `default-src 'self'`,
    so a Google Fonts link would be blocked at runtime and would break the
    no-network guarantee. One variable font file covers every weight we use. */

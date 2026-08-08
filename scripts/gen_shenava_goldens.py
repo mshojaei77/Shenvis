@@ -6,9 +6,9 @@ frontend (schema "visualears-preprocessor-v2-nemo-fbank"). This script emits
 JSON fixtures the Rust unit tests assert against, so the Rust fbank/CTC port
 cannot silently drift from the Python proof:
 
-  crates/shenvis-asr/tests/golden/fbank_<name>.json  (feature-free CI)
-  crates/shenvis-asr/tests/golden/ctc_<name>.json    (feature-free CI)
-  crates/shenvis-asr/tests/golden/transcripts.json   (model-gated test)
+  crates/atlasstudio-asr/tests/golden/fbank_<name>.json  (feature-free CI)
+  crates/atlasstudio-asr/tests/golden/ctc_<name>.json    (feature-free CI)
+  crates/atlasstudio-asr/tests/golden/transcripts.json   (model-gated test)
 
 Usage:
   python scripts/gen_shenava_goldens.py <model_dir> <wav>[:name] [<wav>[:name] ...]
@@ -25,7 +25,7 @@ import numpy as np
 import onnxruntime as ort
 
 REPO = Path(__file__).resolve().parents[1]
-OUT = REPO / "crates" / "shenvis-asr" / "tests" / "golden"
+OUT = REPO / "crates" / "atlasstudio-asr" / "tests" / "golden"
 
 N_FFT = 512
 WIN_LEN = 400

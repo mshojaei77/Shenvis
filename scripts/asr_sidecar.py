@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["qwen-asr", "torch"]
 # ///
-"""Loopback ASR sidecar for Shenvis.
+"""Loopback ASR sidecar for AtlasStudio.
 
 The Rust client sends raw 16 kHz mono PCM WAV bytes to POST /transcribe.
 Qwen3-ASR is loaded once and inference stays local. The service binds to
@@ -35,9 +35,9 @@ class ServerState:
         import torch
         from qwen_asr import Qwen3ASRModel
 
-        # CPU is the safe default for Shenvis. Users can opt into a CUDA device
-        # explicitly with SHENVIS_SIDECAR_DEVICE, without changing the Rust app.
-        device = os.environ.get("SHENVIS_SIDECAR_DEVICE", "cpu")
+        # CPU is the safe default for AtlasStudio. Users can opt into a CUDA device
+        # explicitly with ATLASSTUDIO_SIDECAR_DEVICE, without changing the Rust app.
+        device = os.environ.get("ATLASSTUDIO_SIDECAR_DEVICE", "cpu")
         kwargs: dict[str, object] = {
             "device_map": device,
             "dtype": torch.float32 if device == "cpu" else torch.bfloat16,

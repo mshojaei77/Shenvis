@@ -330,6 +330,135 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlasstudio-asr"
+version = "0.1.0"
+dependencies = [
+ "dirs 5.0.1",
+ "half",
+ "hound",
+ "ort",
+ "realfft",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.19",
+ "tiny_http",
+ "ureq",
+ "vosk",
+]
+
+[[package]]
+name = "atlasstudio-audio"
+version = "0.1.0"
+dependencies = [
+ "atlasstudio-core",
+ "cpal 0.15.3",
+ "hound",
+ "ort",
+ "ringbuf",
+ "rodio",
+ "rubato",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "atlasstudio-cli"
+version = "0.1.0"
+dependencies = [
+ "atlasstudio-asr",
+ "atlasstudio-audio",
+ "atlasstudio-core",
+ "atlasstudio-nlp",
+ "atlasstudio-storage",
+ "clap",
+ "hound",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "atlasstudio-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "atlasstudio-desktop"
+version = "0.1.0"
+dependencies = [
+ "atlasstudio-asr",
+ "atlasstudio-audio",
+ "atlasstudio-core",
+ "atlasstudio-nlp",
+ "atlasstudio-platform",
+ "atlasstudio-storage",
+ "dirs 5.0.1",
+ "env_logger",
+ "hound",
+ "kaldi-native-fbank",
+ "log",
+ "ort",
+ "ringbuf",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "tempfile",
+ "thiserror 2.0.19",
+ "windows-sys 0.60.2",
+]
+
+[[package]]
+name = "atlasstudio-nlp"
+version = "0.1.0"
+dependencies = [
+ "atlasstudio-core",
+ "serde",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "atlasstudio-platform"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "enigo",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "atlasstudio-plugins"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.19",
+]
+
+[[package]]
+name = "atlasstudio-storage"
+version = "0.1.0"
+dependencies = [
+ "atlasstudio-asr",
+ "atlasstudio-core",
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.19",
+]
+
+[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4343,135 +4472,6 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
-]
-
-[[package]]
-name = "shenvis-asr"
-version = "0.1.0"
-dependencies = [
- "dirs 5.0.1",
- "half",
- "hound",
- "ort",
- "realfft",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.19",
- "tiny_http",
- "ureq",
- "vosk",
-]
-
-[[package]]
-name = "shenvis-audio"
-version = "0.1.0"
-dependencies = [
- "cpal 0.15.3",
- "hound",
- "ort",
- "ringbuf",
- "rodio",
- "rubato",
- "serde",
- "serde_json",
- "shenvis-core",
- "tempfile",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "shenvis-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "hound",
- "serde_json",
- "shenvis-asr",
- "shenvis-audio",
- "shenvis-core",
- "shenvis-nlp",
- "shenvis-storage",
- "tempfile",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "shenvis-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "shenvis-desktop"
-version = "0.1.0"
-dependencies = [
- "dirs 5.0.1",
- "env_logger",
- "hound",
- "kaldi-native-fbank",
- "log",
- "ort",
- "ringbuf",
- "serde",
- "serde_json",
- "shenvis-asr",
- "shenvis-audio",
- "shenvis-core",
- "shenvis-nlp",
- "shenvis-platform",
- "shenvis-storage",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "tempfile",
- "thiserror 2.0.19",
- "windows-sys 0.60.2",
-]
-
-[[package]]
-name = "shenvis-nlp"
-version = "0.1.0"
-dependencies = [
- "serde",
- "shenvis-core",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "shenvis-platform"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "enigo",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "shenvis-plugins"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.19",
-]
-
-[[package]]
-name = "shenvis-storage"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rusqlite",
- "serde",
- "serde_json",
- "shenvis-asr",
- "shenvis-core",
- "tempfile",
- "thiserror 2.0.19",
 ]
 
 [[package]]

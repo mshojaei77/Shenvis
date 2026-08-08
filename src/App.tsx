@@ -11,7 +11,7 @@ import LongTranscriptionScreen from "./features/long-transcription/LongTranscrip
 import Onboarding from "./features/onboarding/Onboarding";
 import "./App.css";
 
-const ONBOARDING_KEY = "shenvis.onboardingDone";
+const ONBOARDING_KEY = "atlasstudio.onboardingDone";
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "dark",

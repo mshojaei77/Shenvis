@@ -9,33 +9,33 @@
 #
 # Usage:  bash scripts/live_model_install_test.sh [model-id]
 #
-# Notes for Windows/git-bash: SHENVIS_MODELS_DIR must be a NATIVE path
+# Notes for Windows/git-bash: ATLASSTUDIO_MODELS_DIR must be a NATIVE path
 # (C:\...), because the Rust binary does not understand MSYS /tmp paths — it
 # would create a literal C:\tmp\... directory instead.
 
 set -uo pipefail
 
 MODEL_ID="${1:-shenava-koochik}"
-BIN="./target/debug/shenvis"
+BIN="./target/debug/atlasstudio"
 # Committed golden fixture, so this script works in a fresh clone. `.smoke/` is
 # gitignored, so it must not be the default path.
-FIXTURE="${SHENVIS_FIXTURE:-crates/shenvis-asr/tests/golden/wav/test2_16k.wav}"
+FIXTURE="${ATLASSTUDIO_FIXTURE:-crates/atlasstudio-asr/tests/golden/wav/test2_16k.wav}"
 
 fail() { printf '\nFAIL: %s\n' "$1" >&2; exit 1; }
 step() { printf '\n=== %s ===\n' "$1"; }
 
-[ -x "$BIN" ] || fail "$BIN not built (cargo build -p shenvis-cli)"
+[ -x "$BIN" ] || fail "$BIN not built (cargo build -p atlasstudio-cli)"
 [ -f "$FIXTURE" ] || fail "missing fixture $FIXTURE"
 
 # A completely empty temporary root, with no inheritance from .smoke/models.
-unset SHENVIS_MODELS_DIR
+unset ATLASSTUDIO_MODELS_DIR
 ROOT_MSYS="$(mktemp -d)"
 if command -v cygpath >/dev/null 2>&1; then
   ROOT="$(cygpath -w "$ROOT_MSYS")"
 else
   ROOT="$ROOT_MSYS"
 fi
-export SHENVIS_MODELS_DIR="$ROOT"
+export ATLASSTUDIO_MODELS_DIR="$ROOT"
 trap 'rm -rf "$ROOT_MSYS"' EXIT
 
 printf 'models root: %s\n' "$ROOT"

@@ -6,7 +6,7 @@
 
 ## Context
 
-Shenvis must run on Windows, macOS, and Linux from one codebase, with a small binary, a
+AtlasStudio must run on Windows, macOS, and Linux from one codebase, with a small binary, a
 local-first privacy posture, and a Rust core for real-time audio. The alternative shells
 (Electron, native per-OS, Qt) were rejected: Electron ships a full Chromium (large, and
 weaker privacy story for a dictation app); native per-OS triples UI cost; Qt adds

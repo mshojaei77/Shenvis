@@ -1,5 +1,5 @@
 /**
- * Shenvis shared types — mirror the Rust backend IPC payloads exactly.
+ * AtlasStudio shared types — mirror the Rust backend IPC payloads exactly.
  * Do not add fields the backend does not guarantee.
  */
 
@@ -76,16 +76,16 @@ export interface AppSettings {
 
 export type EnginePreference = "auto" | "shenava" | "vosk" | "whisper" | "sidecar";
 
-/** Mirrors `shenvis_core::settings::GainSetting`. */
+/** Mirrors `atlasstudio_core::settings::GainSetting`. */
 export type GainSetting =
   | { mode: "neutral" }
   | { mode: "quiet" }
   | { mode: "manual"; value: number };
 
-/** Mirrors `shenvis_core::settings::DetectionPreset`. */
+/** Mirrors `atlasstudio_core::settings::DetectionPreset`. */
 export type DetectionPreset = "conservative" | "balanced" | "sensitive";
 
-/** Mirrors `shenvis_core::settings::PausePreset`. */
+/** Mirrors `atlasstudio_core::settings::PausePreset`. */
 export type PausePreset = "fast" | "balanced" | "patient";
 
 /** Resolved endpointing presets (TODO #79), from `get_endpoint_diagnostics`. */
@@ -98,7 +98,7 @@ export interface EndpointDiagnostics {
   preRollMs: number;
 }
 
-/** Mirrors `shenvis_desktop::model_manager::ModelCard`. */
+/** Mirrors `atlasstudio_desktop::model_manager::ModelCard`. */
 export interface ModelCard {
   id: string;
   name: string;
@@ -146,7 +146,7 @@ export interface MicTestLevel {
   progress: number;
 }
 
-/** Mirrors `shenvis_audio::record::RecordingSummary`. */
+/** Mirrors `atlasstudio_audio::record::RecordingSummary`. */
 export interface RecordingSummary {
   path: string | null;
   sampleRate: number;
@@ -189,7 +189,7 @@ export interface FinalTranscriptPayload {
   speaker?: string | null;
 }
 
-export interface ShenvisErrorPayload {
+export interface AtlasStudioErrorPayload {
   code: string;
   message: string;
 }
@@ -211,7 +211,7 @@ export type VadFallbackReason =
 
 /**
  * Diagnostics for the active VAD backend. Mirrors
- * `shenvis_desktop::vad_backend::VadDiagnostics`.
+ * `atlasstudio_desktop::vad_backend::VadDiagnostics`.
  *
  * Latency percentiles are `null` until frames have actually been processed —
  * absence means "not measured yet", not zero.

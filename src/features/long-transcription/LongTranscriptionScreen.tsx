@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ShenvisStrings } from "../../i18n/strings";
-import { useShenvisEvents } from "../../lib/events";
+import type { AtlasStudioStrings } from "../../i18n/strings";
+import { useAtlasStudioEvents } from "../../lib/events";
 import { startLongTranscription, stopDictation } from "../../lib/ipc";
 import type { DeviceLevelPayload } from "../../lib/types";
 
 interface LongTranscriptionScreenProps {
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
 }
 
 interface Segment {
@@ -31,7 +31,7 @@ function timestampToMilliseconds(timestamp: number): number {
 
 function safeFileName(value: string): string {
   const cleaned = value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
-  return cleaned === "" ? "shenvis-transcription" : cleaned.slice(0, 80);
+  return cleaned === "" ? "atlasstudio-transcription" : cleaned.slice(0, 80);
 }
 
 function formatSegment(segment: Segment): string {
@@ -75,7 +75,7 @@ export default function LongTranscriptionScreen({ strings: t }: LongTranscriptio
     return () => window.clearInterval(timer);
   }, [startedAt, status]);
 
-  useShenvisEvents(
+  useAtlasStudioEvents(
     useCallback((event) => {
       if (event.type === "state") {
         if (event.payload.state === "listening" && activeRef.current) {

@@ -27,7 +27,7 @@ import numpy as np
 import onnxruntime as ort
 
 REPO = Path(__file__).resolve().parents[1]
-OUT = REPO / "crates" / "shenvis-audio" / "tests" / "golden" / "silero"
+OUT = REPO / "crates" / "atlasstudio-audio" / "tests" / "golden" / "silero"
 
 SAMPLE_RATE = 16_000
 FRAME = 512
@@ -133,7 +133,7 @@ def main() -> None:
     speech_wav = Path(
         sys.argv[2]
         if len(sys.argv) > 2
-        else REPO / "crates/shenvis-asr/tests/golden/wav/test2_16k.wav"
+        else REPO / "crates/atlasstudio-asr/tests/golden/wav/test2_16k.wav"
     )
 
     OUT.mkdir(parents=True, exist_ok=True)

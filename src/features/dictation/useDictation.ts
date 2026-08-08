@@ -6,7 +6,7 @@ import {
   stopDictation,
   undoLastDictation,
 } from "../../lib/ipc";
-import { useShenvisEvents } from "../../lib/events";
+import { useAtlasStudioEvents } from "../../lib/events";
 import type { DictationMode, DictationState } from "../../lib/types";
 
 export interface DeviceLevel {
@@ -53,7 +53,7 @@ export function useDictation() {
     });
   }, []);
 
-  useShenvisEvents(
+  useAtlasStudioEvents(
     useCallback((event) => {
       switch (event.type) {
         case "state":

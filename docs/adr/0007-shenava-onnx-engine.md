@@ -22,7 +22,7 @@ established two facts that shape this decision:
 
 ## Decision
 
-1. **Engine:** implement `ShenavaAdapter: AsrEngine` in `shenvis-asr` behind a
+1. **Engine:** implement `ShenavaAdapter: AsrEngine` in `atlasstudio-asr` behind a
    `shenava` cargo feature, using `ort` pinned to **`=2.0.0-rc.10`** (ONNX
    Runtime 1.22, statically linked CPU binaries). CPU only: GPU execution
    providers need separately shipped provider libraries.
@@ -35,8 +35,8 @@ established two facts that shape this decision:
    greedy argmax id sequence, and the expected raw transcripts). Two test tiers:
    - **normal CI** — fbank parity, CTC decoding, model-path validation. No ONNX
      Runtime, no model download.
-   - **model-enabled** — `cargo test -p shenvis-asr --features shenava
-     shenava_golden` with `SHENVIS_MODELS_DIR` set; asserts the two exact raw
+   - **model-enabled** — `cargo test -p atlasstudio-asr --features shenava
+     shenava_golden` with `ATLASSTUDIO_MODELS_DIR` set; asserts the two exact raw
      Persian transcripts. Skips loudly (never silently passes) when unset.
    Runtime parity matters because `ort` rc.10 wraps ORT **1.22** while the
    reference used **1.27**; the golden transcripts are the guard.
@@ -56,7 +56,7 @@ established two facts that shape this decision:
 7. **Discovery, not hard-coding.** `ModelLayout` validates a model directory
    (exactly one `*_embedded.onnx` plus `tokens.json`,
    `mel_filters_slaney_80x257.json`, `preprocessor.json`) under a models root
-   overridable via `SHENVIS_MODELS_DIR`. A missing model produces an actionable
+   overridable via `ATLASSTUDIO_MODELS_DIR`. A missing model produces an actionable
    `engine.model_missing` error, not the dead-end `engine.missing`.
 
 ## Consequences

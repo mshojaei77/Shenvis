@@ -1,15 +1,15 @@
-# Contributing to Shenvis
+# Contributing to AtlasStudio
 
 **Version 1.0. Status: ratified (TODO 18).**
 
-Thanks for contributing to Shenvis — a Persian-first, local-only desktop dictation app.
+Thanks for contributing to AtlasStudio — a multilingual, local-only desktop AI studio.
 Everything in this file is binding for pull requests.
 
 ## Code of conduct
 
-Be respectful and constructive. Persian-first does not mean Persian-only: English is the
-working language of the repository; Persian appears in product UI, fixtures, and docs
-where it is the subject matter. All communications are public and durable.
+Be respectful and constructive. Persian is a current quality focus, not a product-scope
+restriction. English is the working language of the repository; Persian appears in product
+UI, fixtures, and docs where it is the subject matter. All communications are public and durable.
 
 ## Getting started
 

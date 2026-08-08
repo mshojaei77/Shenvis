@@ -5,7 +5,7 @@
 
 ## Context
 
-Shenvis originally loaded the Persian Shenava ONNX CTC engine directly in the
+AtlasStudio originally loaded the Persian Shenava ONNX CTC engine directly in the
 Rust process. The audio pipeline already normalizes microphone input to 16 kHz
 mono samples, but the application needs English and additional model families.
 
@@ -52,7 +52,7 @@ Tauri process.
 
 ## Verification
 
-- `cargo build -p shenvis-asr --features vosk,whisper,sidecar`: pass.
+- `cargo build -p atlasstudio-asr --features vosk,whisper,sidecar`: pass.
 - `cargo clippy --workspace --all-targets -- -D warnings`: pass.
 - `cargo test --workspace`: pass.
 - `pnpm run lint`, `pnpm run typecheck`, and `pnpm run build`: pass.

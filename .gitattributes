@@ -1,4 +1,4 @@
-# Normalise line endings across platforms (Vox targets Windows, macOS, Linux)
+# Normalise line endings across platforms (AtlasStudio targets Windows, macOS, Linux)
 * text=auto
 *.md text eol=lf
 *.py text eol=lf

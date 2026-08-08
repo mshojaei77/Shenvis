@@ -1,13 +1,13 @@
-import type { ShenvisLogEntry } from "../lib/events";
+import type { AtlasStudioLogEntry } from "../lib/events";
 import { formatLogTime } from "../lib/events";
-import type { ShenvisStrings } from "../i18n/strings";
+import type { AtlasStudioStrings } from "../i18n/strings";
 
 interface EventLogProps {
-  entries: readonly ShenvisLogEntry[];
-  strings: ShenvisStrings;
+  entries: readonly AtlasStudioLogEntry[];
+  strings: AtlasStudioStrings;
 }
 
-const KIND_LABEL: Record<ShenvisLogEntry["kind"], string> = {
+const KIND_LABEL: Record<AtlasStudioLogEntry["kind"], string> = {
   partial: "partial",
   final: "final",
   error: "error",

@@ -1,4 +1,4 @@
-# Shenvis — Feature Registry
+# AtlasStudio — Feature Registry
 
 **Version 1.0. Status: generated (TODO 10).**
 
@@ -300,4 +300,4 @@ Phase legend: 0.1 audio foundation · 0.2 Persian dictation · 0.3 system-wide t
 | F-TEST-290 | Build the Persian evaluation axis matrix | 0.2 | infra | Windows · macOS · Linux | None (code only) | Low — local only | run `pnpm eval:persian` and produce a table with a WER and CER row per stratum, each with its sample count. |
 | F-TEST-291 | Verify insertion per application class | 0.3 | infra | Windows · macOS · Linux | None (code only) | Low — local only | run the insertion matrix and produce a per-application table showing the insertion path taken and whether the text arrived intact. |
 | F-INS-292 | Document the elevated-window insertion limitation | 0.3 | platform | Windows · macOS · Linux | None (code only) | Low — local only | focus an elevated window, dictate, and confirm a specific "cannot type into an elevated window" message appears and no text is lost silently. |
-| F-PRIV-293 | Add the offline-enforcement test suite | 1.0 | core | Windows · macOS · Linux | None (code only) | Low — local only | run `cargo test -p shenvis-core --test offline_enforcement` and confirm it fails when a deliberate outbound request is added. |
+| F-PRIV-293 | Add the offline-enforcement test suite | 1.0 | core | Windows · macOS · Linux | None (code only) | Low — local only | run `cargo test -p atlasstudio-core --test offline_enforcement` and confirm it fails when a deliberate outbound request is added. |

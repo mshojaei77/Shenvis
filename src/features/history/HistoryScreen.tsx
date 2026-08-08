@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { clearHistory, getHistory } from "../../lib/ipc";
-import { useShenvisEvents } from "../../lib/events";
+import { useAtlasStudioEvents } from "../../lib/events";
 import type { TranscriptRecord } from "../../lib/types";
-import type { ShenvisStrings } from "../../i18n/strings";
+import type { AtlasStudioStrings } from "../../i18n/strings";
 
 interface HistoryScreenProps {
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
 }
 
 function formatTimestamp(iso: string): string {
@@ -46,7 +46,7 @@ export default function HistoryScreen({ strings: t }: HistoryScreenProps) {
     };
   }, []);
 
-  useShenvisEvents(
+  useAtlasStudioEvents(
     useCallback((event) => {
       if (event.type === "history") {
         void load();

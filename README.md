@@ -1,10 +1,11 @@
-# Shenvis
+# AtlasStudio
 
-Offline-first Persian voice typing for Windows, macOS, and Linux.
+Offline-first local AI studio for voice, vision, and language workflows on Windows, macOS, and Linux.
 
-Shenvis is a local dictation engine that converts spoken Persian (and English) to text
-without sending audio or transcripts to any server. Models run entirely on your machine
-via ONNX Runtime; the app never phones home.
+AtlasStudio is a local-first desktop AI studio with a multilingual voice-typing core and an
+extensible model runtime. It converts spoken Persian and English to text without sending
+audio or transcripts to any server. Models run entirely on your machine; the app never
+phones home.
 
 > **⚠️ Early alpha (0.2).** Expect rough edges, missing features, and breaking changes.
 > Not ready for production use.
@@ -18,7 +19,7 @@ run `pnpm tauri dev` to preview them locally.
 
 ## Privacy contract
 
-Shenvis makes three guarantees:
+AtlasStudio makes three guarantees:
 
 1. **No network calls during dictation.** Audio capture, VAD, ASR, and text insertion
    are fully offline. Model downloads are explicit, user-initiated, and checksum-verified.
@@ -39,7 +40,7 @@ See [`docs/PRODUCT_CONTRACT.md`](docs/PRODUCT_CONTRACT.md) for the full specific
 | **Linux (Wayland)** | Same distros, compositor-dependent | x86_64, aarch64 | Portal-based or copy-only fallback |
 
 Wayland text injection depends on compositor support (GNOME/KDE portals). When no
-approved method exists, Shenvis copies to clipboard with an instruction overlay so no
+approved method exists, AtlasStudio copies to clipboard with an instruction overlay so no
 dictation is lost. See [`docs/SUPPORT_MATRIX.md`](docs/SUPPORT_MATRIX.md) for details.
 
 ## Installation
@@ -56,7 +57,7 @@ Verify the SHA-256 checksum against the published hash before installing.
 - **Linux (X11):** `webkit2gtk-4.1`, GTK3, libsoup3, librsvg, AppIndicator
 - **Linux (Wayland):** Same as X11 + `xdg-desktop-portal`
 
-After installation, launch Shenvis and download the **Shenava Koochik** model from the
+After installation, launch AtlasStudio and download the **Shenava Koochik** model from the
 Models screen. No developer tools or internet connection are needed after the model is
 installed.
 
@@ -81,7 +82,7 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
-Release artifacts are produced in `crates/shenvis-desktop/target/release/bundle/`.
+Release artifacts are produced in `crates/atlasstudio-desktop/target/release/bundle/`.
 
 ### Test and lint
 
@@ -106,19 +107,19 @@ installed tool.
 
 ## Architecture
 
-Shenvis is a Tauri 2 application with a Rust workspace backend and React frontend.
+AtlasStudio is a Tauri 2 application with a Rust workspace backend and React frontend.
 
 ```
 crates/
-├── shenvis-core       # Shared types, error handling, config
-├── shenvis-audio      # CPAL capture, ring buffer, resampling, VAD
-├── shenvis-asr        # ONNX Runtime inference, model loading
-├── shenvis-nlp        # Post-processing, punctuation, normalisation
-├── shenvis-storage    # SQLite history, settings, crash recovery
-├── shenvis-platform   # OS-specific insertion, permissions, hotkeys
-├── shenvis-plugins    # Tauri plugin glue (IPC, events)
-├── shenvis-cli        # CLI for evaluation, fixtures, diagnostics
-└── shenvis-desktop    # Tauri app entry point, tray, windows
+├── atlasstudio-core       # Shared types, error handling, config
+├── atlasstudio-audio      # CPAL capture, ring buffer, resampling, VAD
+├── atlasstudio-asr        # ONNX Runtime inference, model loading
+├── atlasstudio-nlp        # Post-processing, punctuation, normalisation
+├── atlasstudio-storage    # SQLite history, settings, crash recovery
+├── atlasstudio-platform   # OS-specific insertion, permissions, hotkeys
+├── atlasstudio-plugins    # Tauri plugin glue (IPC, events)
+├── atlasstudio-cli        # CLI for evaluation, fixtures, diagnostics
+└── atlasstudio-desktop    # Tauri app entry point, tray, windows
 src/
 ├── features/          # Feature-sliced React components
 └── lib/               # Shared utilities, typed IPC bindings
@@ -131,21 +132,21 @@ settings, and diagnostics.
 
 ## Model licence warning
 
-Shenvis ships **no models**. You download them separately from the Models screen.
+AtlasStudio ships **no models**. You download them separately from the Models screen.
 
 The default recommended model, **Shenava Koochik**, is licensed under
 **CC-BY-NC-SA 4.0** (non-commercial). Commercial use requires a separate licence from
 the model author. Other available models may have different terms.
 
 **You are responsible for verifying that your model usage complies with its licence.**
-Shenvis displays the licence for each model before download but does not enforce
+AtlasStudio displays the licence for each model before download but does not enforce
 restrictions at runtime. See [`docs/MODEL_LICENSE_POLICY.md`](docs/MODEL_LICENSE_POLICY.md)
 for the full policy.
 
 ## Repository naming note
 
-This repository may be checked out locally as `Vox`. The product name is **Shenvis**;
-all crates use the `shenvis-*` prefix and the npm package is `shenvis`. The local
+This repository may be checked out locally as `AtlasStudio`. The product name is **AtlasStudio**;
+all crates use the `atlasstudio-*` prefix and the npm package is `atlasstudio`. The local
 folder name has no effect on builds, releases, or functionality.
 
 ## Documentation
@@ -160,5 +161,5 @@ folder name has no effect on builds, releases, or functionality.
 
 ## Licence
 
-Shenvis source code is licensed under **GPL-3.0-or-later**. Models are licensed
+AtlasStudio source code is licensed under **GPL-3.0-or-later**. Models are licensed
 separately — see the model licence warning above.

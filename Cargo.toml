@@ -1,15 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/shenvis-core",
-  "crates/shenvis-audio",
-  "crates/shenvis-asr",
-  "crates/shenvis-nlp",
-  "crates/shenvis-storage",
-  "crates/shenvis-platform",
-  "crates/shenvis-plugins",
-  "crates/shenvis-cli",
-  "crates/shenvis-desktop",
+  "crates/atlasstudio-core",
+  "crates/atlasstudio-audio",
+  "crates/atlasstudio-asr",
+  "crates/atlasstudio-nlp",
+  "crates/atlasstudio-storage",
+  "crates/atlasstudio-platform",
+  "crates/atlasstudio-plugins",
+  "crates/atlasstudio-cli",
+  "crates/atlasstudio-desktop",
 ]
 
 [workspace.package]
@@ -30,7 +30,7 @@ rubato = "0.15"
 hound = "3.5"
 # Playback for the microphone test only (TODO 55). `default-features = false`
 # keeps every codec except WAV out of the build, and drops rodio's own recording
-# path — capture is CPAL-direct in shenvis-audio and must stay that way.
+# path — capture is CPAL-direct in atlasstudio-audio and must stay that way.
 rodio = { version = "=0.22.2", default-features = false, features = [
     "playback",
     "wav",

@@ -1,5 +1,5 @@
 name: Performance Regression
-description: Report a performance regression in Shenvis
+description: Report a performance regression in AtlasStudio
 title: "[Perf] "
 labels: ["performance"]
 body:
@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shenvis version where regression was observed.
+      description: AtlasStudio version where regression was observed.
     validations:
       required: true
   - type: dropdown

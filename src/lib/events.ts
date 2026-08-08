@@ -12,7 +12,7 @@ import type {
   FinalTranscriptPayload,
   HistoryChangedPayload,
   PartialTranscriptPayload,
-  ShenvisErrorPayload,
+  AtlasStudioErrorPayload,
 } from "./types";
 
 export const EVENT_NAMES = {
@@ -25,23 +25,23 @@ export const EVENT_NAMES = {
 } as const;
 
 /** Discriminated union of every event the backend can emit. */
-export type ShenvisEvent =
+export type AtlasStudioEvent =
   | { type: "state"; payload: DictationStateChangedPayload }
   | { type: "partial"; payload: PartialTranscriptPayload }
   | { type: "final"; payload: FinalTranscriptPayload }
-  | { type: "error"; payload: ShenvisErrorPayload }
+  | { type: "error"; payload: AtlasStudioErrorPayload }
   | { type: "history"; payload: HistoryChangedPayload }
   | { type: "device"; payload: DeviceLevelPayload };
 
-export type ShenvisEventHandler = (event: ShenvisEvent) => void;
+export type AtlasStudioEventHandler = (event: AtlasStudioEvent) => void;
 
 /** Event-log entry kinds shown in the Diagnostics screen. */
-export type ShenvisLogKind = "partial" | "final" | "error" | "state";
+export type AtlasStudioLogKind = "partial" | "final" | "error" | "state";
 
-export interface ShenvisLogEntry {
+export interface AtlasStudioLogEntry {
   id: number;
   ts: number;
-  kind: ShenvisLogKind;
+  kind: AtlasStudioLogKind;
   text: string;
 }
 
@@ -50,8 +50,8 @@ export interface ShenvisLogEntry {
  * The callback is kept in a ref, so re-renders do not re-subscribe.
  * Outside a Tauri runtime this is a no-op.
  */
-export function useShenvisEvents(onEvent: ShenvisEventHandler): void {
-  const onEventRef = useRef<ShenvisEventHandler>(onEvent);
+export function useAtlasStudioEvents(onEvent: AtlasStudioEventHandler): void {
+  const onEventRef = useRef<AtlasStudioEventHandler>(onEvent);
 
   useLayoutEffect(() => {
     onEventRef.current = onEvent;
@@ -68,7 +68,7 @@ export function useShenvisEvents(onEvent: ShenvisEventHandler): void {
       [EVENT_NAMES.stateChanged, (payload) => onEventRef.current({ type: "state", payload: payload as DictationStateChangedPayload })],
       [EVENT_NAMES.partial, (payload) => onEventRef.current({ type: "partial", payload: payload as PartialTranscriptPayload })],
       [EVENT_NAMES.final, (payload) => onEventRef.current({ type: "final", payload: payload as FinalTranscriptPayload })],
-      [EVENT_NAMES.error, (payload) => onEventRef.current({ type: "error", payload: payload as ShenvisErrorPayload })],
+      [EVENT_NAMES.error, (payload) => onEventRef.current({ type: "error", payload: payload as AtlasStudioErrorPayload })],
       [EVENT_NAMES.historyChanged, (payload) => onEventRef.current({ type: "history", payload: payload as HistoryChangedPayload })],
       [EVENT_NAMES.deviceLevel, (payload) => onEventRef.current({ type: "device", payload: payload as DeviceLevelPayload })],
     ];
@@ -95,14 +95,14 @@ export function useShenvisEvents(onEvent: ShenvisEventHandler): void {
  * at `max` (default 100). Returns a new array.
  */
 export function appendLogEntry(
-  entries: readonly ShenvisLogEntry[],
-  kind: ShenvisLogKind,
+  entries: readonly AtlasStudioLogEntry[],
+  kind: AtlasStudioLogKind,
   text: string,
   max = 100,
-): ShenvisLogEntry[] {
+): AtlasStudioLogEntry[] {
   const last = entries.length > 0 ? entries[entries.length - 1] : undefined;
   const id = last === undefined ? 1 : last.id + 1;
-  const entry: ShenvisLogEntry = { id, ts: Date.now(), kind, text };
+  const entry: AtlasStudioLogEntry = { id, ts: Date.now(), kind, text };
   const next = [...entries, entry];
   return next.length > max ? next.slice(next.length - max) : next;
 }

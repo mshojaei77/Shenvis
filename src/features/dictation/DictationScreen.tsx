@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { ShenvisStrings } from "../../i18n/strings";
+import type { AtlasStudioStrings } from "../../i18n/strings";
 import MicButton from "../../components/MicButton";
 import StatusPill from "../../components/StatusPill";
 import { useDictation } from "./useDictation";
 
 interface DictationScreenProps {
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
 }
 
 export default function DictationScreen({ strings: t }: DictationScreenProps) {

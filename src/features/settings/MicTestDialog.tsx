@@ -10,10 +10,10 @@ import {
   startMicTest,
 } from "../../lib/ipc";
 import type { MicTestCountdown, MicTestFinished, MicTestLevel } from "../../lib/types";
-import type { ShenvisStrings } from "../../i18n/strings";
+import type { AtlasStudioStrings } from "../../i18n/strings";
 
 interface MicTestDialogProps {
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
   onClose: () => void;
 }
 

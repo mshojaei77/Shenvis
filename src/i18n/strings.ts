@@ -1,8 +1,8 @@
 /**
- * All UI copy, Persian-first. `fa` and `en` share the exact same key shape.
+ * Bilingual UI copy. `fa` and `en` share the exact same key shape.
  */
 
-export interface ShenvisStrings {
+export interface AtlasStudioStrings {
   appName: string;
   // Tabs
   tabDictation: string;
@@ -221,7 +221,7 @@ export interface ShenvisStrings {
   sampleRate: string;
 }
 
-export const fa: ShenvisStrings = {
+export const fa: AtlasStudioStrings = {
   appName: "شنویس",
   tabDictation: "دیکته",
   tabSettings: "تنظیمات",
@@ -277,8 +277,8 @@ export const fa: ShenvisStrings = {
   dismiss: "رد کردن",
   privacyCardTitle: "حریم خصوصی آفلاین",
   privacyCardBody: "همه پردازش صدا روی همین دستگاه انجام می‌شود؛ هیچ صدایی به اینترنت ارسال نمی‌شود.",
-  persianCardTitle: "اولویت فارسی",
-  persianCardBody: "دیکته فارسی با پشتیبانی کامل راست‌به‌چپ، نیم‌فاصله هوشمند و علائم نگارشی خودکار.",
+  persianCardTitle: "ورودی گفتاری چندزبانه",
+  persianCardBody: "دیکته فارسی و انگلیسی با پشتیبانی کامل راست‌به‌چپ، نیم‌فاصله هوشمند و علائم نگارشی خودکار.",
   freeCardTitle: "نامحدود و رایگان",
   freeCardBody: "بدون اشتراک، بدون محدودیت و بدون نیاز به اینترنت. هرچقدر بخواهید دیکته کنید.",
   settingsTitle: "تنظیمات",
@@ -427,8 +427,8 @@ export const fa: ShenvisStrings = {
   sampleRate: "نرخ نمونه‌برداری",
 };
 
-export const en: ShenvisStrings = {
-  appName: "Shenvis",
+export const en: AtlasStudioStrings = {
+  appName: "AtlasStudio",
   tabDictation: "Dictation",
   tabSettings: "Settings",
   tabHistory: "History",
@@ -483,8 +483,8 @@ export const en: ShenvisStrings = {
   dismiss: "Dismiss",
   privacyCardTitle: "Offline privacy",
   privacyCardBody: "All speech processing happens on this device; nothing is ever sent to the internet.",
-  persianCardTitle: "Persian-first",
-  persianCardBody: "Persian dictation with full RTL support, smart half-space handling, and automatic punctuation.",
+  persianCardTitle: "Multilingual voice input",
+  persianCardBody: "Persian and English dictation with full RTL support, smart half-space handling, and automatic punctuation.",
   freeCardTitle: "Unlimited and free",
   freeCardBody: "No subscriptions, no limits, no internet required. Dictate as much as you want.",
   settingsTitle: "Settings",
@@ -502,7 +502,7 @@ export const en: ShenvisStrings = {
   autoPunctuation: "Automatic punctuation",
   dictationVadEnabled: "Voice detection in Dictation",
   dictationVadHint:
-    "When off (recommended), Dictation keeps listening until you stop it. When on, Shenvis can pause and split the text automatically during silence; the sensitivity options apply only then.",
+    "When off (recommended), Dictation keeps listening until you stop it. When on, AtlasStudio can pause and split the text automatically during silence; the sensitivity options apply only then.",
   hotkeys: "Hotkeys",
   pushToTalkHotkey: "Push-to-talk hotkey",
   toggleHotkey: "Toggle hotkey",
@@ -629,6 +629,6 @@ export const en: ShenvisStrings = {
   sampleRate: "Sample rate",
 };
 
-export function getStrings(language: "fa" | "en"): ShenvisStrings {
+export function getStrings(language: "fa" | "en"): AtlasStudioStrings {
   return language === "fa" ? fa : en;
 }

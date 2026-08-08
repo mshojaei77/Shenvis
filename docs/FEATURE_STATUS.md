@@ -1,4 +1,4 @@
-# Shenvis — Feature Status Map
+# AtlasStudio — Feature Status Map
 
 **Version 1.0. Status: generated (TODO 10, build session 2026-08-02).**
 

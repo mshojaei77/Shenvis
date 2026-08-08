@@ -1,12 +1,12 @@
 name: Model Licence Review
-description: Request review of an AI model's licence for inclusion in Shenvis
+description: Request review of an AI model's licence for inclusion in AtlasStudio
 title: "[Licence] "
 labels: ["licence", "model"]
 body:
   - type: markdown
     attributes:
       value: |
-        Shenvis only includes models with licences compatible with our GPL-3.0-or-later project licence.
+        AtlasStudio only includes models with licences compatible with our GPL-3.0-or-later project licence.
         Use this template to request a licence compatibility review for a model.
   - type: input
     id: model_name

@@ -131,7 +131,7 @@ PLATFORM_RULES = [
     ("remote desktop", "All (remote sessions)"),
 ]
 
-HEADER = """# Shenvis — Feature Registry
+HEADER = """# AtlasStudio — Feature Registry
 
 **Version 1.0. Status: generated (TODO 10).**
 

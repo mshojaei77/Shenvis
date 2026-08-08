@@ -1,7 +1,7 @@
-import type { ShenvisStrings } from "../../i18n/strings";
+import type { AtlasStudioStrings } from "../../i18n/strings";
 
 interface OnboardingProps {
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
   onDismiss: () => void;
 }
 

@@ -1,4 +1,4 @@
-# Shenvis — Persian Quality Bar
+# AtlasStudio — Persian Quality Bar
 
 **Version 1.0. Status: ratified (TODO 9).**
 
@@ -7,7 +7,7 @@
 Persian ASR cannot be judged on one clean read-speech corpus. The PSRB benchmark
 (arXiv:2505.21230) shows that ASR systems perform well on standard Persian but
 **degrade sharply on regional accents and children's speech**, and that error analysis
-must weight substitution errors rather than treating all errors equally. Shenvis therefore
+must weight substitution errors rather than treating all errors equally. AtlasStudio therefore
 defines a multi-cell test matrix, per-cell pass bars, and metrics that separate
 aggregate accuracy from critical-keyword preservation.
 
@@ -69,5 +69,5 @@ beyond aggregate WER).
 
 The 1.0 release gate (F-REL-286) requires every cell above to meet its pass bar on the
 current default engine (per hardware tier) or be explicitly waived with a tracked
-mitigation issue. The quality bar is the product contract's "Persian-first" clause made
+mitigation issue. The quality bar is the product contract's Persian-quality requirement made
 measurable.

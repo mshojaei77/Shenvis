@@ -1,7 +1,7 @@
 import type { DictationState } from "../lib/types";
-import type { ShenvisStrings } from "../i18n/strings";
+import type { AtlasStudioStrings } from "../i18n/strings";
 
-const STATE_LABEL_KEY: Record<DictationState, keyof ShenvisStrings> = {
+const STATE_LABEL_KEY: Record<DictationState, keyof AtlasStudioStrings> = {
   idle: "stateIdle",
   listening: "stateListening",
   processing: "stateProcessing",
@@ -10,7 +10,7 @@ const STATE_LABEL_KEY: Record<DictationState, keyof ShenvisStrings> = {
 
 interface StatusPillProps {
   state: DictationState;
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
 }
 
 export default function StatusPill({ state, strings }: StatusPillProps) {

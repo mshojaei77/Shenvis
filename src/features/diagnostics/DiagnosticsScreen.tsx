@@ -5,20 +5,20 @@ import {
   getEndpointDiagnostics,
   getVadDiagnostics,
 } from "../../lib/ipc";
-import { appendLogEntry, useShenvisEvents } from "../../lib/events";
-import type { ShenvisLogEntry } from "../../lib/events";
+import { appendLogEntry, useAtlasStudioEvents } from "../../lib/events";
+import type { AtlasStudioLogEntry } from "../../lib/events";
 import type {
   AppStatus,
   DeviceInfo,
   EndpointDiagnostics,
   VadDiagnostics,
 } from "../../lib/types";
-import type { ShenvisStrings } from "../../i18n/strings";
+import type { AtlasStudioStrings } from "../../i18n/strings";
 import EventLog from "../../components/EventLog";
 import StatusPill from "../../components/StatusPill";
 
 interface DiagnosticsScreenProps {
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
 }
 
 export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps) {
@@ -26,7 +26,7 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [vad, setVad] = useState<VadDiagnostics | null>(null);
   const [endpoint, setEndpoint] = useState<EndpointDiagnostics | null>(null);
-  const [log, setLog] = useState<ShenvisLogEntry[]>([]);
+  const [log, setLog] = useState<AtlasStudioLogEntry[]>([]);
 
   useEffect(() => {
     void getAppStatus().then(setStatus);
@@ -42,7 +42,7 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
     return () => window.clearInterval(timer);
   }, []);
 
-  useShenvisEvents(
+  useAtlasStudioEvents(
     useCallback((event) => {
       switch (event.type) {
         case "state":
@@ -243,7 +243,7 @@ export default function DiagnosticsScreen({ strings: t }: DiagnosticsScreenProps
 /** Human label for a preset ID; falls back to the raw ID. */
 function presetLabel(
   preset: EndpointDiagnostics["detectionPreset"] | EndpointDiagnostics["pausePreset"],
-  t: ShenvisStrings,
+  t: AtlasStudioStrings,
 ): string {
   switch (preset) {
     case "conservative":

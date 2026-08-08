@@ -6,13 +6,13 @@ import type {
   PausePreset,
 } from "../../lib/types";
 import { getAppStatus, getDefaultSettings, getDevices, setSettings } from "../../lib/ipc";
-import type { ShenvisStrings } from "../../i18n/strings";
+import type { AtlasStudioStrings } from "../../i18n/strings";
 import MicTestDialog from "./MicTestDialog";
 
 interface SettingsScreenProps {
   settings: AppSettings;
   onSaved: (settings: AppSettings) => void;
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
 }
 
 interface SnippetRow {

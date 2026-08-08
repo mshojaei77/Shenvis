@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a reproducible bug in Shenvis
+description: Report a reproducible bug in AtlasStudio
 title: "[Bug] "
 labels: ["bug"]
 body:
@@ -20,7 +20,7 @@ body:
       label: Steps to Reproduce
       description: Minimal steps to reproduce the issue.
       placeholder: |
-        1. Open Shenvis
+        1. Open AtlasStudio
         2. Click on '...'
         3. Observe '...'
     validations:
@@ -43,7 +43,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shenvis version (e.g., v0.1.0)
+      description: AtlasStudio version (e.g., v0.1.0)
     validations:
       required: true
   - type: dropdown

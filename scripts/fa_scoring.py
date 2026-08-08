@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scoring normalisation for Persian ASR evaluation (#290).
 
-Mirrors the Vox `shenvis-nlp` normaliser semantics exactly (crates/shenvis-nlp/
+Mirrors the AtlasStudio `atlasstudio-nlp` normaliser semantics exactly (crates/atlasstudio-nlp/
 src/normalise.rs + punctuation.rs) so eval scoring and app behaviour agree:
   - Arabic Yeh (ي U+064A) / Alef Maksura (ى U+0649) -> Persian Yeh (ی U+06CC)
   - Arabic Kaf (ك U+0643) -> Persian Kaf (ک U+06A9)

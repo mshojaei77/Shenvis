@@ -185,7 +185,7 @@ def main() -> int:
 
     counts = {"IMPLEMENTED": 0, "SCAFFOLDED": 0, "PLANNED": 0, "REJECTED": 0}
     lines: list[str] = [
-        "# Shenvis — Feature Status Map",
+        "# AtlasStudio — Feature Status Map",
         "",
         "**Version 1.0. Status: generated (TODO 10, build session 2026-08-02).**",
         "",

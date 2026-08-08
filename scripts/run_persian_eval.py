@@ -268,7 +268,7 @@ def main() -> None:
             "accent_wer_norm": {k: _avg([c["wer_norm"] for c in v]) for k, v in accent_agg.items()},
             "age_wer_norm": {k: _avg([c["wer_norm"] for c in v]) for k, v in age_agg.items()},
             "dataset": {
-                "name": "vox-fa-eval-290",
+                "name": "atlasstudio-fa-eval-290",
                 "clips": len(clips),
                 "licences": sorted({c["licence"] for c in clips}),
                 "provenance": "see corpus/manifest.jsonl",

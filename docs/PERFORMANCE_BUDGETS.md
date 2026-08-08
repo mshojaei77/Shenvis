@@ -1,4 +1,4 @@
-# Shenvis — Performance Budgets
+# AtlasStudio — Performance Budgets
 
 **Version 1.0. Status: ratified (TODO 8).**
 

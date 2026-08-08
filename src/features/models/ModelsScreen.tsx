@@ -10,10 +10,10 @@ import {
   verifyModel,
 } from "../../lib/ipc";
 import type { ModelCard, ModelProgress } from "../../lib/types";
-import type { ShenvisStrings } from "../../i18n/strings";
+import type { AtlasStudioStrings } from "../../i18n/strings";
 
 interface ModelsScreenProps {
-  strings: ShenvisStrings;
+  strings: AtlasStudioStrings;
 }
 
 /** Status values that mean "usable right now". */
@@ -271,7 +271,7 @@ function formatMb(bytes: number): string {
   return (bytes / 1_000_000).toFixed(1);
 }
 
-function statusLabel(status: string, t: ShenvisStrings): string {
+function statusLabel(status: string, t: AtlasStudioStrings): string {
   switch (status) {
     case "installed":
       return t.installed;
